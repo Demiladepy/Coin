@@ -24,6 +24,7 @@ packages/shop/                  the x402 extension + the guard for non-payment r
 packages/owner/                 relationship setup, and the coin status model
 packages/watcher/               tripwires, reconciliation, auto-revoke
 apps/owner-app/                 the owner app: the coin, the ledger, the Stop button
+specs/extensions/               the x402 coin-authority extension, to open upstream
 packages/contract-client/       reading the contract's answers (Concordium SDK)
 apps/wine-shop/                 the demo shop: buy, view orders, change address
 docs/00-original-plan.txt       the project plan, as first written
@@ -217,10 +218,11 @@ module.
 | `apps/wine-shop` — the demo shop | **done** — 16 tests |
 | `apps/owner-app` — the coin, the ledger, Stop | **done** — runs; wallet and chain not wired |
 | `@coin/watcher` — tripwires + reconciliation | **done** — 29 tests |
-| `@coin/contract-client` — status decoding | decoder **done** (16 tests); gRPC transport not written |
+| `@coin/contract-client` — chain transport | **written** — 26 tests; decoding tested, transport unverified until a node exists |
+| x402 `coin-authority` extension spec | **done** — `specs/extensions/coin-authority.md` |
 | Testnet deployment | blocked on a funded testnet account |
 
-**227 tests pass: 29 against the real Wasm module, 198 in TypeScript.**
+**237 tests pass: 29 against the real Wasm module, 208 in TypeScript.**
 
 ```powershell
 pnpm install

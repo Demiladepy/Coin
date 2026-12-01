@@ -323,6 +323,28 @@ Until then, the facilitator must **not** retry `record_spend` blind: read the
 status back and compare `settled_count` first. The decorator currently raises a
 `ReconciliationGap` and does not retry, which is the safe half of this.
 
+## 13. Our fixture account addresses are not real addresses
+
+**[FIXED where it matters, 2 Dec]** — small, but it hid until something real
+looked at one.
+
+Concordium account addresses carry a checksum. The readable-looking base58
+strings used as fixtures across these test suites do not pass it — and neither
+do the example addresses in **x402's own Concordium scheme specification**,
+which is where several of ours were copied from.
+
+It stayed invisible because the status decoder only shape-checks an address
+with a regex. The moment `parseAccount` handed one to
+`AccountAddress.fromBase58`, every such test failed.
+
+Where a real address is needed, the tests now derive one
+(`AccountAddress.fromBuffer(...)`) instead of writing one down. The decoder's
+regex check is left as it is on purpose: it keeps that module free of the SDK,
+and the strict parse happens at the edge where addresses enter the system.
+
+**Worth knowing before the demo:** any address typed into a config file by hand
+will be rejected. Copy them from the wallet.
+
 ---
 
 ## Schedule risks

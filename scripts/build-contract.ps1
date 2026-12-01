@@ -36,7 +36,11 @@ Push-Location $contractDir
 try {
     # Schema embedding is the default in cargo-concordium 5; --schema-embed is
     # accepted but warns that it is redundant.
-    $buildArgs = @('concordium', 'build', '--out', $outFile)
+    # --schema-out writes the schema as its own file. The TypeScript client
+    # needs those bytes to serialize parameters and decode return values, and
+    # extracting them from the module's custom section at runtime would be a
+    # wasm parser nobody should have to maintain.
+    $buildArgs = @('concordium', 'build', '--out', $outFile, '--schema-out', 'concordium-out\schema.bin')
     if ($Verifiable) {
         # Reproducible build. Credibility point for a mainnet deployment, but it
         # needs Docker and takes considerably longer.
