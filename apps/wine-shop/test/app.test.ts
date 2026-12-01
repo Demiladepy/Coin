@@ -1,0 +1,235 @@
+import { describe, expect, it } from "vitest";
+import request from "supertest";
+import type { CoinAuthorityDeps, RelationshipStatus } from "@coin/authority";
+import type { CoinTerms } from "@coin/policy";
+import { WINE_SHOP_POLICY, domainHash, policyHash } from "@coin/policy";
+import { issueActionToken } from "@coin/shop";
+import { createApp } from "../src/app.js";
+import { CATALOGUE, buildPaymentOption, findItem } from "../src/catalogue.js";
+
+const OWNER = "2wkBET2rRgE8pahuaczxKbmv7ciehqsne57F9gtzf1PVdr2VP3";
+const AGENT = "3kBx2h5Y2veb4hZvAE2c1Zr6DYJwWbPr9xQJJBPWyFnXHF9UuN";
+const SHOP = "4FmiTW2L4RvCsSVTjFAavYvrgnPLGNj43eiwPYmbhNqtAcMbWW";
+const SECRET = "a-shop-secret-at-least-32-characters-long";
+const DOMAIN = "vinoteca.example";
+const CAP = 6_000n;
+const LEASE_EXPIRY = new Date(Date.now() + 3_600_000);
+
+const shop = {
+  account: SHOP,
+  domain: DOMAIN,
+  asset: "EURR",
+  network: "ccd:4221332d34e1694168c2a0c0b3fd0f27" as const,
+};
+
+function terms(): CoinTerms {
+  return {
+    version: 1,
+    salt: "c".repeat(64),
+    statement: "EUR 60 a month at vinoteca.example, groceries and wine only.",
+    owner: OWNER,
+    agent: AGENT,
+    shop: { account: SHOP, domain: DOMAIN },
+    token: { id: "EURR", decimals: 2 },
+    cap: CAP.toString(),
+    periodSeconds: 30 * 24 * 60 * 60,
+    leaseSeconds: 24 * 60 * 60,
+    cedarPolicy: WINE_SHOP_POLICY,
+  };
+}
+
+function status(overrides: Partial<RelationshipStatus> = {}): RelationshipStatus {
+  return {
+    id: 7n,
+    live: true,
+    reason: "Live",
+    state: "Active",
+    owner: OWNER,
+    renewer: null,
+    agent: AGENT,
+    shop: SHOP,
+    facilitator: null,
+    shopDomainHash: domainHash(DOMAIN),
+    policyHash: policyHash(terms()),
+    tokenId: "EURR",
+    decimals: 2,
+    cap: CAP,
+    spentThisPeriod: 1_800n,
+    remaining: 4_200n,
+    periodStart: new Date("2026-11-20T00:00:00Z"),
+    periodEnd: new Date("2026-12-20T00:00:00Z"),
+    leaseExpiry: LEASE_EXPIRY,
+    now: new Date(),
+    settledCount: 1n,
+    totalSettled: 1_800n,
+    ...overrides,
+  };
+}
+
+function deps(initial: RelationshipStatus | null = status()): CoinAuthorityDeps & {
+  set(next: RelationshipStatus | null): void;
+} {
+  let current = initial;
+  return {
+    set(next) {
+      current = next;
+    },
+    async resolve() {
+      return current;
+    },
+    async isAgentActive() {
+      return true;
+    },
+    async loadTerms() {
+      return terms();
+    },
+  };
+}
+
+function app(d: CoinAuthorityDeps = deps()) {
+  return createApp({ shop, deps: d, secret: SECRET });
+}
+
+const token = () =>
+  issueActionToken(SECRET, { relationshipId: 7n, agent: AGENT, shop: SHOP, leaseExpiry: LEASE_EXPIRY });
+
+describe("the free routes", () => {
+  it("serves the catalogue with each item's category", async () => {
+    const res = await request(app()).get("/wine").expect(200);
+    expect(res.body.items).toHaveLength(CATALOGUE.length);
+    expect(res.body.items.map((i: { sku: string }) => i.sku)).toContain("wine-rioja-2021");
+    // Prices are strings, so a PLT with many decimals cannot lose precision.
+    expect(typeof res.body.items[0].price).toBe("string");
+  });
+
+  it("quotes an item with the Coin extra the policy will be judged on", async () => {
+    const res = await request(app()).get("/quote/wine-rioja-2021").expect(200);
+    // An exact amount in base units, not a fiat price: the on-chain cap is in
+    // the same token, so converting through a rate would let the budget drift.
+    expect(res.body.price).toEqual({ asset: "EURR", amount: "1800" });
+    expect(res.body.payTo).toBe(SHOP);
+    // Rule 7's window, deliberately a quarter of the spec's example.
+    expect(res.body.maxTimeoutSeconds).toBe(15);
+    expect(res.body.extra.coin.action).toBe("pay");
+    expect(res.body.extra.coin.context.category).toBe("wine");
+  });
+
+  it("404s an unknown item", async () => {
+    await request(app()).get("/quote/nope").expect(404);
+  });
+});
+
+describe("the paid route", () => {
+  it("says plainly that it cannot take money without a facilitator", async () => {
+    // Better than pretending: this shop is not wired to x402 yet.
+    const res = await request(app()).post("/orders").send({ sku: "wine-rioja-2021" }).expect(503);
+    expect(res.body.error).toContain("COIN_FACILITATOR_API_KEY");
+  });
+});
+
+describe("non-payment routes — the 1:15 beat", () => {
+  it("allows viewing orders, and shows what is left", async () => {
+    const res = await request(app()).get("/orders").set("Authorization", `Bearer ${token()}`).expect(200);
+    expect(res.body.orders).toHaveLength(1);
+    expect(res.body.allowance.left).toBe("42.00 EURR");
+    expect(res.body.allowance.of).toBe("60.00 EURR");
+  });
+
+  it("refuses changing the delivery address, before the handler runs", async () => {
+    const res = await request(app())
+      .post("/orders/ord_1/address")
+      .set("Authorization", `Bearer ${token()}`)
+      .send({ address: "somewhere else" })
+      .expect(403);
+    expect(res.body.refusal).toBe("policy_denied");
+    expect(res.body.action).toBe("changeAddress");
+    // The handler would have returned 500; the guard got there first.
+    expect(res.body.error).toContain("changeAddress");
+  });
+
+  it("refuses a refund the same way", async () => {
+    const res = await request(app())
+      .post("/orders/ord_1/refund")
+      .set("Authorization", `Bearer ${token()}`)
+      .expect(403);
+    expect(res.body.refusal).toBe("policy_denied");
+  });
+
+  it("asks for authentication when there is no token", async () => {
+    const res = await request(app()).get("/orders").expect(401);
+    expect(res.headers["www-authenticate"]).toContain("Bearer");
+    expect(res.body.refusal).toBe("no_token");
+  });
+
+  it("refuses a token the shop did not sign", async () => {
+    const forged = issueActionToken("a-different-secret-also-32-characters-long", {
+      relationshipId: 7n,
+      agent: AGENT,
+      shop: SHOP,
+      leaseExpiry: LEASE_EXPIRY,
+    });
+    const res = await request(app()).get("/orders").set("Authorization", `Bearer ${forged}`).expect(401);
+    expect(res.body.refusal).toBe("bad_token");
+  });
+
+  it("stops honouring a token the moment the owner revokes — the 1:40 beat", async () => {
+    const d = deps();
+    const server = app(d);
+    const t = token();
+
+    await request(server).get("/orders").set("Authorization", `Bearer ${t}`).expect(200);
+
+    // The owner taps Stop. The token is still unexpired.
+    d.set(status({ live: false, reason: "RevokedByOwner", state: "Revoked" }));
+
+    const res = await request(server).get("/orders").set("Authorization", `Bearer ${t}`).expect(403);
+    expect(res.body.refusal).toBe("not_live");
+    expect(res.body.error).toContain("withdrawn");
+  });
+
+  it("refuses once the lease lapses, with nobody acting — the 2:05 beat", async () => {
+    const d = deps(status({ live: false, reason: "LeaseExpired" }));
+    const res = await request(app(d)).get("/orders").set("Authorization", `Bearer ${token()}`).expect(403);
+    expect(res.body.refusal).toBe("not_live");
+    expect(res.body.error).toContain("lapsed");
+  });
+});
+
+describe("the shop-side view of the coin", () => {
+  it("reports what the shop believes about an agent's authority", async () => {
+    const res = await request(app()).get(`/coin/relationship?agent=${AGENT}`).expect(200);
+    expect(res.body.live).toBe(true);
+    expect(res.body.spent).toBe("18.00 EURR");
+    expect(res.body.left).toBe("42.00 EURR");
+    expect(res.body.cap).toBe("60.00 EURR");
+    expect(res.body.policyHash).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("404s an agent with no relationship", async () => {
+    const res = await request(app(deps(null))).get(`/coin/relationship?agent=${AGENT}`).expect(404);
+    expect(res.body.error).toContain("no Coin relationship");
+  });
+
+  it("asks for an agent", async () => {
+    await request(app()).get("/coin/relationship").expect(400);
+  });
+
+  it("never leaks configuration in a refusal", async () => {
+    const res = await request(app()).get("/orders").expect(401);
+    expect(JSON.stringify(res.body)).not.toContain(SECRET);
+  });
+});
+
+describe("the out-of-scope item", () => {
+  it("is inside the cap but not in an allowed category", () => {
+    // So the demo can show a refusal that is about scope, not about money.
+    const item = findItem("tech-decanter-pro");
+    expect(item).toBeDefined();
+    if (item === undefined) return;
+    expect(item.price).toBeLessThan(CAP);
+    const requirements = buildPaymentOption(shop, item);
+    expect((requirements.extra as { coin: { context: { category: string } } }).coin.context.category).toBe(
+      "electronics",
+    );
+  });
+});

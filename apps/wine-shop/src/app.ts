@@ -1,0 +1,182 @@
+import express, { type Express, type Request, type Response } from "express";
+import type { CoinAuthorityDeps, RelationshipStatus } from "@coin/authority";
+import { formatAmount } from "@coin/authority";
+import { ACTIONS } from "@coin/policy";
+import { coinGuard, type MinimalRequest, type MinimalResponse } from "@coin/shop";
+import { CATALOGUE, type ShopIdentity, buildPaymentOption, findItem } from "./catalogue.js";
+
+export interface WineShopConfig {
+  readonly shop: ShopIdentity;
+  readonly deps: CoinAuthorityDeps;
+  /** HMAC secret for the action tokens. From `WINE_SHOP_TOKEN_SECRET`. */
+  readonly secret: string;
+  /**
+   * The x402 payment middleware, already carrying the Coin extension. Left out
+   * in tests and in local development, where the paid route answers 503 rather
+   * than pretending to take money.
+   */
+  readonly paymentMiddleware?: express.RequestHandler;
+}
+
+interface CoinRequest extends Request {
+  coin?: { status: RelationshipStatus; action: string };
+}
+
+/**
+ * The demo wine shop.
+ *
+ * Three routes, which are three beats of the video:
+ *
+ * | route | what it shows |
+ * |---|---|
+ * | `POST /orders` | an unmodified x402 agent pays, inside the cap |
+ * | `GET /orders` | a non-payment action the owner **allowed** |
+ * | `POST /orders/:id/address` | a non-payment action the owner **forbade** |
+ *
+ * The last two carry no payment, so there is no x402 exchange to hang a check
+ * on. They use the short-lived action token the shop issued at the agent's last
+ * payment — the `auth-hints` pattern — and re-read the relationship from the
+ * chain on every request, so a revoke bites immediately.
+ */
+export function createApp(config: WineShopConfig): Express {
+  const app = express();
+  app.use(express.json({ limit: "32kb" }));
+  // Refusal reasons are meant to be read by the agent that was refused.
+  app.disable("x-powered-by");
+
+  const guard = (action: string) =>
+    coinGuard({ deps: config.deps, secret: config.secret }, action) as unknown as express.RequestHandler;
+
+  app.get("/health", (_req, res) => {
+    res.json({ ok: true, shop: config.shop.domain });
+  });
+
+  /** Free: an agent has to be able to see what is for sale before it pays. */
+  app.get("/wine", (_req, res) => {
+    res.json({
+      shop: config.shop.domain,
+      asset: config.shop.asset,
+      items: CATALOGUE.map((i) => ({
+        sku: i.sku,
+        name: i.name,
+        category: i.category,
+        price: i.price.toString(),
+      })),
+    });
+  });
+
+  /**
+   * What an order would cost and what Coin will be asked to allow. Free, and
+   * useful in the demo: it shows the category that the policy will judge.
+   */
+  app.get("/quote/:sku", (req: Request, res: Response) => {
+    const item = findItem(String(req.params["sku"]));
+    if (item === undefined) {
+      res.status(404).json({ error: "no such item" });
+      return;
+    }
+    res.json(buildPaymentOption(config.shop, item));
+  });
+
+  // --- the paid route -------------------------------------------------------
+  if (config.paymentMiddleware !== undefined) {
+    app.use(config.paymentMiddleware);
+  }
+
+  app.post("/orders", (req: Request, res: Response) => {
+    if (config.paymentMiddleware === undefined) {
+      res.status(503).json({
+        error:
+          "this shop has no x402 payment middleware configured, so it cannot take payments. Set COIN_FACILITATOR_API_KEY and COIN_CONTRACT.",
+      });
+      return;
+    }
+    const sku = String((req.body as { sku?: unknown } | undefined)?.sku ?? "");
+    const item = findItem(sku);
+    if (item === undefined) {
+      res.status(400).json({ error: "no such item" });
+      return;
+    }
+    // Reaching here means x402 verified a payment and Coin's tenth rule allowed
+    // it. The extension books the spend in its `onAfterSettle` hook.
+    res.status(201).json({
+      ordered: item.sku,
+      name: item.name,
+      paid: item.price.toString(),
+      asset: config.shop.asset,
+      deliverTo: "the address on the account",
+    });
+  });
+
+  // --- non-payment routes ---------------------------------------------------
+
+  /** Allowed by the demo policy. */
+  app.get("/orders", guard(ACTIONS.viewOrders), (req: CoinRequest, res: Response) => {
+    const status = req.coin?.status;
+    res.json({
+      orders: [{ id: "ord_1", sku: "wine-rioja-2021", status: "delivered" }],
+      allowance:
+        status === undefined
+          ? undefined
+          : {
+              left: formatAmount(status.remaining, status),
+              of: formatAmount(status.cap, status),
+              until: status.leaseExpiry.toISOString(),
+            },
+    });
+  });
+
+  /**
+   * Forbidden by the demo policy — the beat at 1:15.
+   *
+   * A compromised agent redirecting a delivery is the attack this exists to
+   * stop, and it costs nothing, so no spending cap would ever catch it. The
+   * guard refuses before the handler runs.
+   */
+  app.post("/orders/:id/address", guard(ACTIONS.changeAddress), (_req: Request, res: Response) => {
+    res.status(500).json({ error: "unreachable: the policy forbids changing the address" });
+  });
+
+  /** Also forbidden, and worth showing: money cannot be sent back out. */
+  app.post("/orders/:id/refund", guard(ACTIONS.refund), (_req: Request, res: Response) => {
+    res.status(500).json({ error: "unreachable: the policy forbids refunds" });
+  });
+
+  /**
+   * What the shop currently believes about an agent's authority. This is the
+   * shop-side view of the coin, and it is what a merchant integrating Coin
+   * would call first.
+   */
+  app.get("/coin/relationship", async (req: Request, res: Response) => {
+    const agent = String(req.query["agent"] ?? "");
+    if (agent === "") {
+      res.status(400).json({ error: "pass ?agent=<account>" });
+      return;
+    }
+    const status = await config.deps.resolve(agent, config.shop.account);
+    if (status === null) {
+      res.status(404).json({ error: "no Coin relationship between this agent and this shop" });
+      return;
+    }
+    res.json({
+      id: status.id.toString(),
+      live: status.live,
+      reason: status.reason,
+      spent: formatAmount(status.spentThisPeriod, status),
+      left: formatAmount(status.remaining, status),
+      cap: formatAmount(status.cap, status),
+      periodEnd: status.periodEnd.toISOString(),
+      leaseExpiry: status.leaseExpiry.toISOString(),
+      policyHash: status.policyHash,
+    });
+  });
+
+  app.use((_req: Request, res: Response) => {
+    res.status(404).json({ error: "no such route" });
+  });
+
+  return app;
+}
+
+/** Narrow the structural guard types to Express's, which satisfy them. */
+export type { MinimalRequest, MinimalResponse };

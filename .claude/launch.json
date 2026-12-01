@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "owner-app",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@coin/owner-app", "dev"],
+      "port": 5173
+    }
+  ]
+}

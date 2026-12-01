@@ -1,0 +1,26 @@
+{
+  "name": "@coin/wine-shop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "test": "vitest run --passWithNoTests",
+    "dev": "node --experimental-strip-types src/server.ts"
+  },
+  "dependencies": {
+    "@coin/authority": "workspace:*",
+    "@coin/policy": "workspace:*",
+    "@coin/shop": "workspace:*",
+    "@x402/core": "2.32.0",
+    "@x402/express": "2.32.0",
+    "express": "^5.1.0",
+    "@x402/concordium": "2.32.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5",
+    "supertest": "^7",
+    "@types/supertest": "^6"
+  }
+}

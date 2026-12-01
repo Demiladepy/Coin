@@ -1,0 +1,16 @@
+# Normalise everything to LF in the repository.
+#
+# This is a public repo that will be cloned on Linux and in CI, and it was
+# authored on Windows. Without this, Git stores CRLF and every clone elsewhere
+# shows the whole tree as modified.
+* text=auto eol=lf
+
+# PowerShell is the exception: Windows-only, and some hosts are fussy.
+*.ps1 text eol=crlf
+
+# Build outputs and binaries, should any ever be committed deliberately.
+*.wasm binary
+*.wasm.v1 binary
+*.png binary
+*.jpg binary
+*.ico binary

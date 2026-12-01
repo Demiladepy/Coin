@@ -1,0 +1,89 @@
+/*
+ * Coin — design tokens.
+ *
+ * The direction is a ledger and a mint, because that is literally what the
+ * product is: a tamper-evident record of authority, and a coin that carries it.
+ * Not "calm editorial" — the serif is confined to money and time, where
+ * engraved lining figures belong, and never used for display headlines.
+ *
+ * Token roles, which are part of the tokens:
+ *   --copper*   the coin's metal, and the stamp. Nothing else.
+ *   --live / --expiring / --void   status only, and never the only carrier of
+ *                                  a state: every state is also written out.
+ *   --ink       type, rules, and the Stop button.
+ */
+:root {
+  color-scheme: light;
+
+  /* Canvas: ledger paper. Warm, but paper-warm, not ivory. */
+  --paper: #f3f1ea;
+  --paper-raised: #faf9f5;
+  --rule: #ddd8ca;
+  --rule-strong: #c6c0ad;
+
+  --ink: #17171b;
+  --ink-soft: #4b4a52;
+  --ink-faint: #8a8891;
+
+  /* The one accent. Minted copper: the metal of the coin and the void stamp. */
+  --copper: #9a5b33;
+  --copper-bright: #bd7845;
+  --copper-wash: #9a5b3322;
+
+  /* Status. Three, each always paired with words. */
+  --live: #1d6a4f;
+  --expiring: var(--copper);
+  --void: #7e7c85;
+
+  /* Type. Three families, each with a job rather than a mood:
+   *   serif  money and time        — engraved lining figures, like a certificate
+   *   mono   accounts and hashes   — must compare character by character
+   *   sans   everything a human reads as prose
+   * System stacks on purpose: no webfont request, no layout shift, works offline
+   * during a demo on conference wifi. */
+  --sans: ui-sans-serif, -apple-system, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --mono: ui-monospace, SFMono-Regular, "Cascadia Mono", Menlo, Consolas, monospace;
+
+  --step--1: 0.8125rem;
+  --step-0: 0.9375rem;
+  --step-1: 1.0625rem;
+  --step-2: 1.375rem;
+  --step-3: 1.75rem;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+
+  /* Coinage is struck, not moulded: edges are crisp. Radius stays small, and
+   * only the coin itself is round. */
+  --radius: 3px;
+  --radius-control: 4px;
+
+  --duration-fast: 120ms;
+  --duration-default: 200ms;
+  --duration-slow: 320ms;
+  /* The flip is the one big movement in the product, so it gets the one long
+   * duration — still inside the 500ms product ceiling. */
+  --duration-flip: 420ms;
+
+  --ease-out: cubic-bezier(0, 0, 0.2, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-default: 0ms;
+    --duration-slow: 0ms;
+    /* The flip becomes a cross-fade; the stamp still lands, because the state
+     * change matters even when the movement does not. */
+    --duration-flip: 100ms;
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "name": "coin",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Coin \u00e2\u20ac\u201d standing, scoped, revocable agent/shop relationships on Concordium.",
+  "scripts": {
+    "build": "pnpm -r --filter './packages/**' build",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "typescript": "^5.9",
+    "vitest": "^3"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild",
+      "protobufjs"
+    ]
+  }
+}
