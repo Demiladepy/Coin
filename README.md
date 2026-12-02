@@ -24,6 +24,7 @@ packages/shop/                  the x402 extension + the guard for non-payment r
 packages/owner/                 relationship setup, and the coin status model
 packages/watcher/               tripwires, reconciliation, auto-revoke
 apps/owner-app/                 the owner app: the coin, the ledger, the Stop button
+apps/core-gate/                 the Batch 4 gate: the whole flow, asserted
 specs/extensions/               the x402 coin-authority extension, to open upstream
 packages/contract-client/       reading the contract's answers (Concordium SDK)
 apps/wine-shop/                 the demo shop: buy, view orders, change address
@@ -220,9 +221,21 @@ module.
 | `@coin/watcher` — tripwires + reconciliation | **done** — 29 tests |
 | `@coin/contract-client` — chain transport | **written** — 26 tests; decoding tested, transport unverified until a node exists |
 | x402 `coin-authority` extension spec | **done** — `specs/extensions/coin-authority.md` |
+| `apps/core-gate` — the Batch 4 gate | **done** — 16 tests; passes in rehearsal, live world unverified |
 | Testnet deployment | blocked on a funded testnet account |
 
-**237 tests pass: 29 against the real Wasm module, 208 in TypeScript.**
+**253 tests pass: 29 against the real Wasm module, 224 in TypeScript.**
+
+The Batch 4 core gate runs the whole demo flow — setup, a payment inside the
+cap, an over-cap refusal, an out-of-scope refusal, an allowed read, a refused
+address change, a revoke, and a lease lapsing with nobody acting — and asserts
+every step. In rehearsal it runs the **real** tenth rule and the real Cedar
+policy over a simulated chain, so a green rehearsal proves the logic and leaves
+only the transport unproven.
+
+```powershell
+pnpm --filter @coin/core-gate rehearse
+```
 
 ```powershell
 pnpm install

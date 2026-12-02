@@ -22,5 +22,13 @@
     "@types/express": "^5",
     "supertest": "^7",
     "@types/supertest": "^6"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
   }
 }

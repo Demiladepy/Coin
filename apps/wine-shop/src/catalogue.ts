@@ -20,6 +20,10 @@ export const CATALOGUE: readonly Item[] = [
   { sku: "wine-chablis-2022", name: "Chablis 2022", category: "wine", price: 2_200n },
   { sku: "groc-olive-oil", name: "Olive oil, 1L", category: "groceries", price: 900n },
   { sku: "groc-coffee", name: "Coffee beans, 1kg", category: "groceries", price: 1_400n },
+  // Far beyond a EUR 60 monthly cap. This is what the manipulated agent reaches
+  // for at 1:15 in the demo: a real item, in an allowed category, refused only
+  // because of the budget.
+  { sku: "wine-cellar-lot", name: "Cellar lot, 24 bottles", category: "wine", price: 50_000n },
   // Deliberately out of scope: within the cap, but not a category the owner
   // allowed. Refused by the policy, not by the budget.
   { sku: "tech-decanter-pro", name: "Smart decanter", category: "electronics", price: 2_400n },

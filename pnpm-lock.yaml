@@ -18,6 +18,36 @@ importers:
         specifier: ^3
         version: 3.2.7(@types/node@22.20.7)
 
+  apps/core-gate:
+    dependencies:
+      '@coin/authority':
+        specifier: workspace:*
+        version: link:../../packages/authority
+      '@coin/contract-client':
+        specifier: workspace:*
+        version: link:../../packages/contract-client
+      '@coin/owner':
+        specifier: workspace:*
+        version: link:../../packages/owner
+      '@coin/policy':
+        specifier: workspace:*
+        version: link:../../packages/policy
+      '@coin/shop':
+        specifier: workspace:*
+        version: link:../../packages/shop
+      '@coin/wine-shop':
+        specifier: workspace:*
+        version: link:../wine-shop
+      '@concordium/web-sdk':
+        specifier: 12.1.0
+        version: 12.1.0(@protobuf-ts/runtime-rpc@2.11.1)(cbor2@1.12.0)
+      '@x402/concordium':
+        specifier: 2.32.0
+        version: 2.32.0(@protobuf-ts/runtime-rpc@2.11.1)(cbor2@1.12.0)
+      '@x402/core':
+        specifier: 2.32.0
+        version: 2.32.0
+
   apps/owner-app:
     dependencies:
       '@coin/authority':
