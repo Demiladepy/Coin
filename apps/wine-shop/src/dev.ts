@@ -1,6 +1,8 @@
 import type { CoinAuthorityDeps, RelationshipStatus, SpendRecord } from "@coin/authority";
 import type { CoinTerms } from "@coin/policy";
 import { WINE_SHOP_POLICY, domainHash, policyHash } from "@coin/policy";
+import type { AgentRegistry } from "@coin/registry";
+import { HostedAgentRegistry, agentActiveCheck, registryNetworkOf } from "@coin/registry";
 import { DecisionLog, issueActionToken } from "@coin/shop";
 import { InMemoryStore, ReceiptBook, generateReceiptKey, signerFromPem } from "@coin/receipts";
 import { createApp } from "./app.js";
@@ -30,6 +32,21 @@ const AGENT_ACCOUNT = "3kBx2h5Y2veb4hZvAE2c1Zr6DYJwWbPr9xQJJBPWyFnXHF9UuN";
 const OWNER_ACCOUNT = "2wkBET2rRgE8pahuaczxKbmv7ciehqsne57F9gtzf1PVdr2VP3";
 const DOMAIN = "vinoteca.example";
 const SECRET = "dev-only-shop-secret-at-least-32-characters-long";
+const NETWORK = "ccd:4221332d34e1694168c2a0c0b3fd0f27" as const;
+
+/**
+ * The dev agent's CIS-8004 token id, when there is one.
+ *
+ * Unset, the shop still asks the registry nothing and says so on every boot:
+ * a relationship that names no registry entry is accepted, because insisting
+ * on one here would only mean refusing every payment in a mode that has no
+ * registered agent to name.
+ *
+ * Set, the check is live and binding — the real hosted registry is read over
+ * the network, and the agent must still be active, still owned by the owner
+ * these terms name, and still paying from this account.
+ */
+const AGENT_TOKEN_ID = process.env["COIN_AGENT_TOKEN_ID"];
 
 export function devTerms(): CoinTerms {
   return {
@@ -44,6 +61,11 @@ export function devTerms(): CoinTerms {
     periodSeconds: 30 * 24 * 60 * 60,
     leaseSeconds: 24 * 60 * 60,
     cedarPolicy: WINE_SHOP_POLICY,
+    // Spread rather than set, because the terms are hashed into `policy_hash`
+    // and `undefined` members are dropped from the canonical form. Naming the
+    // key with no value would change nothing on chain but would read as
+    // though it did.
+    ...(AGENT_TOKEN_ID === undefined ? {} : { agentRegistry: { tokenId: AGENT_TOKEN_ID } }),
   };
 }
 
@@ -79,9 +101,26 @@ export function devStatus(now: Date = new Date()): RelationshipStatus {
 }
 
 /** An in-memory world that the real guard cannot tell from a chain. */
-export function devWorld() {
+export function devWorld(options: { readonly registry?: AgentRegistry } = {}) {
   let status: RelationshipStatus | null = devStatus();
   const spends: SpendRecord[] = [];
+  // The registry check is the one part of dev mode that reaches a real chain.
+  // It can, because reading CIS-8004 needs no account, no funds and no keys —
+  // so the check a shop would run in production is the check that runs here.
+  const registryCheck = agentActiveCheck({
+    registry: options.registry ?? new HostedAgentRegistry(),
+    required: AGENT_TOKEN_ID !== undefined,
+    readClaim: async () => {
+      const terms = devTerms();
+      if (terms.agentRegistry === undefined) return null;
+      return {
+        tokenId: terms.agentRegistry.tokenId,
+        owner: terms.owner,
+        agent: terms.agent,
+        network: registryNetworkOf(NETWORK) ?? "testnet",
+      };
+    },
+  });
   const deps: CoinAuthorityDeps = {
     async resolve(agent, shop) {
       if (status === null) return null;
@@ -90,9 +129,7 @@ export function devWorld() {
       // process is running rather than being frozen at startup.
       return { ...status, now: new Date() };
     },
-    async isAgentActive() {
-      return true;
-    },
+    isAgentActive: registryCheck,
     async loadTerms() {
       return devTerms();
     },
@@ -131,7 +168,7 @@ export function main(): void {
     domain: DOMAIN,
     asset: "EURR",
     assetDecimals: 2,
-    network: "ccd:4221332d34e1694168c2a0c0b3fd0f27",
+    network: NETWORK,
   };
   const world = devWorld();
   const decisions = new DecisionLog(60);

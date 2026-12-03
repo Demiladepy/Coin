@@ -3,6 +3,8 @@ import type { CoinAuthorityDeps, RelationshipStatus } from "@coin/authority";
 import { applyTenthRule } from "@coin/authority";
 import type { CoinTerms } from "@coin/policy";
 import { WINE_SHOP_POLICY, domainHash, policyHash } from "@coin/policy";
+import type { AgentRegistry } from "@coin/registry";
+import { PinnedAgentRegistry, agentActiveCheck, registryNetworkOf } from "@coin/registry";
 import { checkCoinAction, issueActionToken } from "@coin/shop";
 import { type Item, findItem } from "@coin/wine-shop";
 import type {
@@ -65,7 +67,18 @@ export class RehearsalWorld implements GateWorld {
   /** Every wait the gate asked for, so the transcript can show the real cost. */
   readonly waits: { seconds: number; why: string }[] = [];
 
-  constructor(startAt = new Date("2026-12-02T12:00:00.000Z")) {
+  constructor(
+    startAt = new Date("2026-12-02T12:00:00.000Z"),
+    /**
+     * Where the Agent Registry check reads from.
+     *
+     * Empty by default, and never consulted by default: a rehearsal
+     * relationship names no registry entry, so the check has nothing to ask
+     * about and the rehearsal stays offline. Pass a registry, and terms that
+     * name a token id, to rehearse the refusals.
+     */
+    private readonly registry: AgentRegistry = new PinnedAgentRegistry(new Map()),
+  ) {
     this.clock = startAt;
   }
 
@@ -202,7 +215,23 @@ export class RehearsalWorld implements GateWorld {
         const chosen = newest ?? row;
         return chosen === undefined ? null : this.toStatus(chosen);
       },
-      isAgentActive: async () => true,
+      isAgentActive: agentActiveCheck({
+        registry: this.registry,
+        // A relationship that names no registry entry is accepted here. The
+        // rehearsal's job is the payment path; refusing every payment in it
+        // because no agent has been registered would rehearse nothing.
+        required: false,
+        readClaim: async (agent, relationshipId) => {
+          const terms = this.rows.get(relationshipId.toString())?.terms;
+          if (terms?.agentRegistry === undefined) return null;
+          return {
+            tokenId: terms.agentRegistry.tokenId,
+            owner: terms.owner,
+            agent: terms.agent,
+            network: registryNetworkOf(NETWORK) ?? "testnet",
+          };
+        },
+      }),
       loadTerms: async (relationshipId) => this.rows.get(relationshipId.toString())?.terms ?? null,
     };
   }

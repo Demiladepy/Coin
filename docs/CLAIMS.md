@@ -14,7 +14,7 @@ pnpm install; pnpm -r build; pnpm -r test
 cd contracts/coin-relationships; cargo test --test tests
 ```
 
-Last verified: **3 Dec 2026**, commit `e5447ca`.
+Last verified: **4 Dec 2026**, 526 TypeScript tests across 15 projects.
 
 ---
 
@@ -38,7 +38,11 @@ Last verified: **3 Dec 2026**, commit `e5447ca`.
 | A shop's signing key is authorized by its own domain, not merely valid | `did:web` resolved from the shop's served `/.well-known/did.json`; the document's `id`, its `assertionMethod` list and the key-id digest are all checked — `packages/receipts/src/did.ts`, `apps/wine-shop/test/app.test.ts` |
 | Changing one digit of a receipt's amount makes it stop verifying | `scripts/check-receipt.mjs` asserts this, and fails if it ever verifies |
 | The whole workspace typechecks under `strict` + `exactOptionalPropertyTypes` | `pnpm -r typecheck` → no errors |
-| 479 TypeScript tests across 14 projects, plus 29 contract tests | `pnpm -r test`; `cargo test --test tests` |
+| 526 TypeScript tests across 15 projects, plus 29 contract tests | `pnpm -r test`; `cargo test --test tests` |
+| The shop reads the live CIS-8004 Agent Registry on Concordium | `node scripts/check-registry.mjs` — reads a real agent off mainnet through Concordium's hosted service, prints its status, owner, payment wallet and Agent Card anchor |
+| Registration alone does not satisfy Coin's check | Same script: an impostor whose registry entry is perfectly valid is refused `wrong_owner`, because the token id is named in the signed terms rather than discovered from the payment — finding #24 |
+| The registry binding is inside the on-chain policy hash | `agentRegistry.tokenId` is a member of `CoinTerms`, which `policyHash` hashes — `packages/policy/src/terms.ts`, and `packages/policy/test/terms.test.ts` |
+| A registry that cannot be reached refuses rather than allows | `packages/registry` (47 tests) — `unreachable` is a distinct value from `absent` and is never cached |
 | The owner app loads no chain code until you connect a wallet | Vite build output: main bundle 257.87 kB / 81.05 kB gzipped, `runtime` chunk 1,114.05 kB loaded on connect only |
 | Hashing stays out of the browser | `@coin/owner/browser` and `@coin/authority/browser` exclude `node:crypto` and Cedar's WASM — see their entry points |
 
@@ -49,8 +53,9 @@ Last verified: **3 Dec 2026**, commit `e5447ca`.
 | The contract is deployed and you can read it on the explorer | No testnet deploy yet. Needs the five funded accounts in `05-errands.md`. |
 | A real payment settled on Concordium testnet, under a real relationship, and here is the hash | Nothing has moved on chain. **First priority.** |
 | A verified human consented to this relationship, and the consent is anchored on chain | Finding #6: the anchor currently proves nothing. Setup does not run Verify & Access. |
-| The shop checks the agent is live in the CIS-8004 Agent Registry | `isAgentActive` is a real dependency with a stub behind it (`async () => true`). The seam exists; the connection does not. |
-| The agent is identified by its registry `did:ccd` | Not referenced anywhere yet. |
+| Coin's **own** agent is registered, and the check is binding in the demo | The client is live and wired, but no agent has been registered for Coin yet. Registering is free and takes minutes — `05-errands.md`. Until then the dev shop names no token id and says so on boot. |
+| The agent is identified by a `did:ccd` | Concordium's marketing promises one; the normative pages define CAIP-19 and CAIP-10 instead, and there is no resolution method to point at. Coin writes the CAIP-19 name. See finding #25. |
+| The watcher revokes a relationship when the registry revokes its agent | The refusal exists; the event subscription does not. |
 | There is a live URL a judge can open | Nothing deployed. |
 | There is a believable route to mainnet | Mainnet is currently filed as a bonus rather than argued for. |
 | An unmodified x402 agent pays through the gate end to end | The gate works in rehearsal; it has never run against a real facilitator. |

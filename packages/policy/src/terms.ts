@@ -41,6 +41,29 @@ export interface CoinTerms {
   readonly leaseSeconds: number;
   /** The Cedar policy that decides which actions are allowed. */
   readonly cedarPolicy: string;
+  /**
+   * The agent's entry in Concordium's CIS-8004 Agent Registry, when it has one.
+   *
+   * Named here, inside the document the human consents to and the chain
+   * hashes, rather than discovered from the payment — and that placement is
+   * the whole value of it.
+   *
+   * Registration is open and free. "The account paying me belongs to some
+   * registered active agent" is a check an attacker passes by registering an
+   * agent of their own. What cannot be forged is a token id that was written
+   * into these terms before the owner signed them and then committed on chain
+   * as `policy_hash`: a shop can later ask the registry whether that exact
+   * agent is still active, still owned by this owner, and still paying from
+   * this account, and nobody can swap the question afterwards.
+   *
+   * Optional because a relationship can be set up with an unregistered agent.
+   * A shop that insists on registration refuses those; one that does not, does
+   * not. Either way the shop says which it is rather than inferring it.
+   */
+  readonly agentRegistry?: {
+    /** CIS-8004 token id, decimal u64 as a string. */
+    readonly tokenId: string;
+  };
 }
 
 export class TermsError extends Error {}
@@ -52,6 +75,7 @@ export function createSalt(): string {
 
 const HEX64 = /^[0-9a-f]{64}$/;
 const DECIMAL = /^(0|[1-9][0-9]*)$/;
+const U64 = /^(0|[1-9][0-9]{0,19})$/;
 
 /**
  * Canonical JSON, so that two independent implementations hash the same bytes.
@@ -122,6 +146,9 @@ export function assertValidTerms(terms: CoinTerms): void {
     throw new TermsError(`shop.domain must be normalised, e.g. "${normaliseDomain(terms.shop.domain)}"`);
   }
   if (terms.cedarPolicy.trim() === "") throw new TermsError("cedarPolicy must not be empty");
+  if (terms.agentRegistry !== undefined && !U64.test(terms.agentRegistry.tokenId)) {
+    throw new TermsError("agentRegistry.tokenId must be a decimal u64");
+  }
 }
 
 /**

@@ -197,6 +197,33 @@ He has been responsive; these three answers each change what I build.
 
 ---
 
+## Errand 7 — register Coin's agent. Free, minutes, and it is a judged criterion.
+
+Go to **agent-registry.concordium.com**, connect the wallet holding the
+**owner** account from errand 2, and register one agent. Pick testnet in the
+wallet connect dialog.
+
+While registering, set the agent's payment wallet (`setAgentWallet`) to the
+**agent** account — not the owner account. The registry keeps those apart on
+purpose: the owner is who is accountable, the wallet is what pays. Coin checks
+that both still match what the terms say, so getting them the wrong way round
+will show up as a `wrong_wallet` refusal rather than as nothing.
+
+Then hand me the **token id** (a number, e.g. `484`). That is all I need. With
+it set as `COIN_AGENT_TOKEN_ID`, the registry check in the demo stops being
+advisory and starts refusing.
+
+You can check your own work before telling me, with no tools:
+
+```powershell
+curl.exe -s https://agent-registry-mcp.concordium.com/v1/check-badge/<your-token-address>
+```
+
+For reference, already confirmed and pinned in the code so you do not need to
+look it up: CIS-8004 is contract **12802.0** on testnet and **10082.0** on
+mainnet. The testnet address is not in Concordium's documentation — see
+finding #25.
+
 ## What happens the moment errand 2 is done
 
 Nothing waits on me. These are written and will run as soon as there are keys:

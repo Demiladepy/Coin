@@ -12,6 +12,7 @@
   "dependencies": {
     "@coin/authority": "workspace:*",
     "@coin/policy": "workspace:*",
+    "@coin/registry": "workspace:*",
     "@coin/shop": "workspace:*",
     "@x402/core": "2.32.0",
     "@x402/express": "2.32.0",

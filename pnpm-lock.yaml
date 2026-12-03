@@ -8,6 +8,9 @@ importers:
 
   .:
     devDependencies:
+      '@coin/registry':
+        specifier: workspace:*
+        version: link:packages/registry
       '@types/node':
         specifier: ^22
         version: 22.20.7
@@ -35,6 +38,9 @@ importers:
       '@coin/policy':
         specifier: workspace:*
         version: link:../../packages/policy
+      '@coin/registry':
+        specifier: workspace:*
+        version: link:../../packages/registry
       '@coin/shop':
         specifier: workspace:*
         version: link:../../packages/shop
@@ -114,6 +120,9 @@ importers:
       '@coin/receipts':
         specifier: workspace:*
         version: link:../../packages/receipts
+      '@coin/registry':
+        specifier: workspace:*
+        version: link:../../packages/registry
       '@coin/reputation':
         specifier: workspace:*
         version: link:../../packages/reputation
@@ -193,6 +202,8 @@ importers:
       '@x402/extensions':
         specifier: 2.32.0
         version: 2.32.0(typescript@5.9.3)
+
+  packages/registry: {}
 
   packages/renewer:
     dependencies:

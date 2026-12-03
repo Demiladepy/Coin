@@ -14,6 +14,7 @@
     "@coin/authority": "workspace:*",
     "@coin/contract-client": "workspace:*",
     "@coin/policy": "workspace:*",
+    "@coin/registry": "workspace:*",
     "@coin/shop": "workspace:*",
     "@concordium/web-sdk": "12.1.0",
     "@coin/wine-shop": "workspace:*",

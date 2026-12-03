@@ -673,6 +673,83 @@ weaker evidence than one checked now. For Coin the loss is bounded — the
 relationship is on a chain, and the chain keeps history — but it is a property
 of the mechanism, not something this code fixes.
 
+## 24. Registration is not authorization, and the obvious use of an agent registry is the wrong one
+
+The Concordium Agent Registry is a judged criterion, so the temptation is to
+use it the quickest way: take the account that is paying, ask whether it is a
+registered active agent, accept if it is.
+
+That check passes for anybody. Registration is open and free — it is
+advertised as taking minutes with a wallet. An attacker registers an agent of
+their own, calls `setAgentWallet` to point it at their own account, and is now
+a registered active agent paying from a registered active wallet. The shop has
+learnt that *someone* vouched for this agent. It has not learnt that anyone
+vouched for **this spending**, which is the only question it was asking.
+
+This is finding #23 one layer up. A valid signature from an unauthorised key
+is not authorization; an entry in a registry nobody vetted for *this
+relationship* is not authority either. Both feel like checks because something
+cryptographic or on-chain happened.
+
+**What Coin does instead.** The agent's CIS-8004 token id is written into the
+terms document — the one the human consents to, and whose SHA-256 the contract
+stores as `policy_hash`. It is not discovered from the payment. A shop then
+asks the registry whether that exact agent is still Active, still owned by the
+account the terms name, and still paying from the account the terms authorise.
+Nobody can swap the question afterwards without breaking the on-chain hash.
+
+Three refusals fall out of that, and each is a real event rather than a
+formality:
+
+- the NFT was transferred, so the owner no longer matches and the wallet was
+  cleared by the transfer — `wrong_owner`, `wallet_unset`;
+- `setAgentWallet` moved the agent's spending somewhere else — `wrong_wallet`;
+- the entry was revoked — `revoked`.
+
+**Fails closed, like the rest.** A registry that cannot be reached is
+`unreachable`, which refuses. The shop has not learnt the agent is fine; it has
+learnt nothing. `packages/registry` keeps `"absent"` and `"unreachable"` apart
+as separate values for exactly this reason, and never caches the second one.
+
+The cost of doing it properly is that a relationship has to name a token id at
+setup. A shop that does not insist says so (`required: false`) rather than
+pretending the lookup proved something.
+
+## 25. Two errors in the registry's own documentation, found by using it
+
+Both found while wiring `packages/registry`, both reported-worthy, and the
+second one would silently break a verifier.
+
+**`agent_of` does not do what the page says.** The CIS-8004 reference page
+lists it as *"Returns the agent associated with a given account, if any."* Its
+actual input schema takes `token_id`, a u64 — there is no account form. The
+account-shaped lookups are `agents_by_owner` (which needs the indexer) and
+`check-badge`, which accepts either a badge or an account. A reader following
+the page writes a call that cannot type-check against the schema.
+
+**The service contradicts the docs about CAIP-2 reference length.** CAIP-2 for
+Concordium uses the first 16 bytes of the genesis hash — 32 hex characters —
+and that is what the Agent Card documentation shows throughout, for the token
+address, the owner account and the contracts. The live service's `expected`
+block in `check-badge` mixes the two: `tokenAddress_format` uses the 32-char
+reference, while `owner_account_format` and `contracts` use the full 64-char
+genesis hash. A badge built exactly as the documentation specifies is checked
+against an expectation the documentation does not state.
+
+It tolerates both today — a legacy badge with 32-char references still reports
+`chain_matches: true` — so this is a trap rather than a break. Coin writes the
+32-char CAIP-2 form, because that is the one Concordium's own
+`scheme_exact_concordium.md` uses and the one the x402 network identifier
+already carries.
+
+**Also worth saying: the testnet registry address is not published.** The
+documentation gives mainnet (`10082.0` and `10081.0`) and no testnet
+equivalent. Testnet is `12802.0` for CIS-8004 and `12801.0` for CIS-8, read
+from the service's own `contract_info` tool. Both are pinned in
+`packages/registry/src/caip.ts` rather than discovered at runtime: a shop that
+accepts whichever contract a service names has handed the choice of registry to
+that service.
+
 ## Schedule risks
 
 ### S1. Batch 5 cannot all happen. Decide now which parts die.
