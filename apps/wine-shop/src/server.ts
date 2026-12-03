@@ -1,12 +1,14 @@
+import { readFileSync } from "node:fs";
 import { HTTPFacilitatorClient } from "@x402/core/server";
 import type { RouteConfig } from "@x402/core/http";
 import { paymentMiddleware, x402ResourceServer } from "@x402/express";
 import { ExactConcordiumScheme } from "@x402/concordium/exact/server";
 import type { CoinAuthorityDeps, ReconciliationGap, SpendRecorder } from "@coin/authority";
+import { InMemoryStore, ReceiptBook, generateReceiptKey, signerFromPem } from "@coin/receipts";
 import { DecisionLog, createCoinExtension, issueActionToken } from "@coin/shop";
 import { createApp } from "./app.js";
 import type { ShopIdentity } from "./catalogue.js";
-import { CATALOGUE, buildPaymentOption } from "./catalogue.js";
+import { CATALOGUE, buildPaymentOption, findItem } from "./catalogue.js";
 
 /**
  * The demo wine shop, wired to Concordium's **hosted** x402 facilitator.
@@ -57,6 +59,26 @@ export function buildServer(options: BuildOptions) {
     },
   });
 
+  // The shop's receipt key.
+  //
+  // From a file when the shop has one, so receipts stay checkable across
+  // restarts. Otherwise a fresh key per boot, which is right for a demo and
+  // said out loud rather than implied: receipts signed by yesterday's process
+  // cannot be verified against today's key, and a shop that cared would not
+  // want that.
+  const keyPath = process.env["WINE_SHOP_RECEIPT_KEY"];
+  const signer =
+    keyPath === undefined || keyPath.trim() === ""
+      ? signerFromPem(generateReceiptKey().privateKeyPem)
+      : signerFromPem(readFileSync(keyPath.trim(), "utf8"));
+  const receipts = new ReceiptBook({
+    signer,
+    shop: shop.account,
+    domain: shop.domain,
+    store: new InMemoryStore(200),
+  });
+  const ephemeralKey = keyPath === undefined || keyPath.trim() === "";
+
   const gaps: ReconciliationGap[] = [];
   // One log, two surfaces. The page shows a refused payment and a refused
   // action in the same feed because to a merchant they are the same event:
@@ -67,6 +89,17 @@ export function buildServer(options: BuildOptions) {
     recorder: options.recorder,
     contractAddress,
     onDecision: decisions.observer,
+    // The shop signs its price before the money moves, and signs a receipt
+    // naming that offer afterwards. The chain says what moved; this says what
+    // was bought, at a price the shop had already committed to.
+    receipts,
+    offerDecimals: shop.assetDecimals,
+    describeOffer: (requirements) => {
+      const extra = requirements.extra as { coin?: { context?: { sku?: unknown } } } | undefined;
+      const sku = extra?.coin?.context?.sku;
+      const item = typeof sku === "string" ? findItem(sku) : undefined;
+      return item === undefined ? `A purchase at ${shop.domain}` : `${item.name} (${item.sku})`;
+    },
     // Coin's thesis is failing closed. An unrecorded spend means the cap is
     // wrong, so the shop does not fulfil and the payment is reconciled by hand.
     onUnrecordedSpend: "fail-closed",
@@ -109,18 +142,21 @@ export function buildServer(options: BuildOptions) {
     secret,
     decisions,
     contractAddress,
+    receipts,
+    ephemeralReceiptKey: ephemeralKey,
     paymentMiddleware: paymentMiddleware(routes, server),
   });
 
-  return { app, shop, gaps, decisions };
+  return { app, shop, gaps, decisions, receipts };
 }
 
 export function main(options: BuildOptions): void {
-  const { app, shop } = buildServer(options);
+  const { app, shop, receipts } = buildServer(options);
   const port = Number(process.env["WINE_SHOP_PORT"] ?? 4021);
   app.listen(port, () => {
     console.log(`[coin] wine shop for ${shop.domain} listening on ${port}`);
     console.log(`[coin] the tenth rule is registered as an x402 extension`);
     console.log(`[coin] the shop's own view of what it allowed: http://localhost:${port}/`);
+    console.log(`[coin] receipts are signed by ${receipts.keyId}; the key is at /coin/receipt-key`);
   });
 }

@@ -2,6 +2,7 @@ import express, { type Express, type Request, type Response } from "express";
 import type { CoinAuthorityDeps, RelationshipStatus } from "@coin/authority";
 import { formatAmount } from "@coin/authority";
 import { ACTIONS } from "@coin/policy";
+import type { ReceiptBook } from "@coin/receipts";
 import { DecisionLog, coinGuard, type MinimalRequest, type MinimalResponse } from "@coin/shop";
 import { CATALOGUE, type ShopIdentity, buildPaymentOption, findItem } from "./catalogue.js";
 import { decisionsPayload, renderShopPage } from "./page.js";
@@ -27,6 +28,19 @@ export interface WineShopConfig {
   readonly decisions?: DecisionLog;
   /** `<index>,<subindex>`, shown on the page so the claim can be checked. */
   readonly contractAddress?: string;
+  /** The shop's book of signed offers and receipts, when it signs them. */
+  readonly receipts?: ReceiptBook;
+  /** True when the receipt key was generated at boot and dies with it. */
+  readonly ephemeralReceiptKey?: boolean;
+  /**
+   * Routes added just before the catch-all 404.
+   *
+   * Express matches in registration order and this app ends with a catch-all,
+   * so anything registered on the returned app is unreachable. The dev
+   * harness's `/dev/*` routes were registered that way and silently 404ed —
+   * a seam is the fix, not a convention nobody can see.
+   */
+  readonly extraRoutes?: (app: Express) => void;
 }
 
 interface CoinRequest extends Request {
@@ -83,6 +97,53 @@ export function createApp(config: WineShopConfig): Express {
   });
 
   /** What the page polls. Also the merchant's audit trail, as JSON. */
+  if (config.receipts !== undefined) {
+    const book = config.receipts;
+
+    /**
+     * The public key, so anybody can check a receipt this shop signed.
+     *
+     * This is the whole trust story for receipts: the shop publishes a key at
+     * its own domain, and a receipt names the key that signed it. No registry,
+     * no central collector of anyone's purchase history.
+     */
+    app.get("/coin/receipt-key", (_req, res) => {
+      res.json({
+        keyId: book.keyId,
+        algorithm: "ed25519",
+        publicKey: book.publicKey.jwk,
+        // Said plainly, because a judge should not have to guess why a receipt
+        // from five minutes ago stopped verifying.
+        ephemeral: config.ephemeralReceiptKey === true,
+        note:
+          config.ephemeralReceiptKey === true
+            ? "This key was generated when the shop started and dies with it. Set WINE_SHOP_RECEIPT_KEY to keep receipts checkable across restarts."
+            : "Loaded from WINE_SHOP_RECEIPT_KEY.",
+      });
+    });
+
+    /**
+     * The receipts this shop has signed, newest first.
+     *
+     * The shop's own copies. An agent keeps the ones it was handed, and the
+     * two should agree — that they can be compared at all is the point.
+     */
+    app.get("/coin/receipts", (req, res) => {
+      const agent = typeof req.query["agent"] === "string" ? req.query["agent"] : undefined;
+      const relationshipId =
+        typeof req.query["relationship"] === "string" ? req.query["relationship"] : undefined;
+      const found = book.history({
+        ...(agent === undefined ? {} : { agent }),
+        ...(relationshipId === undefined ? {} : { relationshipId }),
+      });
+      res.json({
+        keyId: book.keyId,
+        count: found.length,
+        receipts: found.map(({ receipt, signed }) => ({ receipt, signed })),
+      });
+    });
+  }
+
   app.get("/coin/decisions", (_req, res) => {
     res.json(decisionsPayload(decisions.entries, decisions.counts, config.shop));
   });
@@ -210,6 +271,8 @@ export function createApp(config: WineShopConfig): Express {
       policyHash: status.policyHash,
     });
   });
+
+  config.extraRoutes?.(app);
 
   app.use((_req: Request, res: Response) => {
     res.status(404).json({ error: "no such route" });

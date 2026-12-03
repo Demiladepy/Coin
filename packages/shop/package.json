@@ -5,8 +5,15 @@
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
-  "files": ["dist"],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
@@ -15,6 +22,7 @@
   "dependencies": {
     "@x402/core": "2.32.0",
     "@coin/authority": "workspace:*",
-    "@coin/policy": "workspace:*"
+    "@coin/policy": "workspace:*",
+    "@coin/receipts": "workspace:*"
   }
 }

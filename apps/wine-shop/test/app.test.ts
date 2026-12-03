@@ -3,6 +3,14 @@ import request from "supertest";
 import type { CoinAuthorityDeps, RelationshipStatus } from "@coin/authority";
 import type { CoinTerms } from "@coin/policy";
 import { WINE_SHOP_POLICY, domainHash, policyHash } from "@coin/policy";
+import {
+  InMemoryStore,
+  ReceiptBook,
+  generateReceiptKey,
+  signerFromPem,
+  verifierFromJwk,
+  verifyReceipt,
+} from "@coin/receipts";
 import { issueActionToken } from "@coin/shop";
 import { createApp } from "../src/app.js";
 import { CATALOGUE, buildPaymentOption, findItem } from "../src/catalogue.js";
@@ -232,5 +240,119 @@ describe("the out-of-scope item", () => {
     expect((requirements.extra as { coin: { context: { category: string } } }).coin.context.category).toBe(
       "electronics",
     );
+  });
+});
+
+describe("the receipt routes", () => {
+  const key = generateReceiptKey();
+  const signer = signerFromPem(key.privateKeyPem);
+  const verifier = verifierFromJwk(key.publicKeyJwk);
+
+  function withReceipts(ephemeral: boolean) {
+    const receipts = new ReceiptBook({
+      signer,
+      shop: shop.account,
+      domain: shop.domain,
+      store: new InMemoryStore(10),
+    });
+    const app = createApp({
+      shop,
+      deps: deps(),
+      secret: SECRET,
+      receipts,
+      ephemeralReceiptKey: ephemeral,
+    });
+    return { app, receipts };
+  }
+
+  it("publishes the public key and nothing more", async () => {
+    const { app, receipts } = withReceipts(false);
+    const response = await request(app).get("/coin/receipt-key").expect(200);
+    expect(response.body.keyId).toBe(receipts.keyId);
+    expect(response.body.algorithm).toBe("ed25519");
+    expect(response.body.publicKey).toEqual(key.publicKeyJwk);
+    expect(response.body.ephemeral).toBe(false);
+    expect(JSON.stringify(response.body)).not.toContain("PRIVATE");
+  });
+
+  it("says when its key dies with the process, rather than letting it be a mystery", async () => {
+    const { app } = withReceipts(true);
+    const response = await request(app).get("/coin/receipt-key").expect(200);
+    expect(response.body.ephemeral).toBe(true);
+    expect(response.body.note).toContain("WINE_SHOP_RECEIPT_KEY");
+  });
+
+  it("serves receipts that verify against the published key", async () => {
+    const { app, receipts } = withReceipts(false);
+    const offer = receipts.offer({
+      resource: `https://${shop.domain}/orders`,
+      asset: "EURR",
+      decimals: 2,
+      amount: 1_800n,
+      description: "Rioja Reserva 2021",
+    });
+    receipts.receipt({
+      offerDigest: offer.digest,
+      relationshipId: 7n,
+      agent: AGENT,
+      owner: OWNER,
+      action: "pay",
+      asset: "EURR",
+      decimals: 2,
+      amount: 1_800n,
+      remaining: 4_200n,
+      cap: 6_000n,
+      periodEnd: new Date("2026-12-31T00:00:00.000Z"),
+      policyHash: "b".repeat(64),
+      settlementTx: "a".repeat(64),
+      recordTx: null,
+    });
+
+    const response = await request(app).get("/coin/receipts").expect(200);
+    expect(response.body.count).toBe(1);
+    const result = verifyReceipt(verifier, response.body.receipts[0].signed);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.document.offerDigest).toBe(offer.digest);
+  });
+
+  it("filters by agent, so one agent's history is not another's", async () => {
+    const { app, receipts } = withReceipts(false);
+    for (const agent of [AGENT, OWNER]) {
+      const offer = receipts.offer({
+        resource: `https://${shop.domain}/orders`,
+        asset: "EURR",
+        decimals: 2,
+        amount: 900n,
+        description: "Olive oil",
+      });
+      receipts.receipt({
+        offerDigest: offer.digest,
+        relationshipId: 7n,
+        agent,
+        owner: OWNER,
+        action: "pay",
+        asset: "EURR",
+        decimals: 2,
+        amount: 900n,
+        remaining: 5_100n,
+        cap: 6_000n,
+        periodEnd: new Date("2026-12-31T00:00:00.000Z"),
+        policyHash: "b".repeat(64),
+        settlementTx: "a".repeat(64),
+        recordTx: null,
+      });
+    }
+    const all = await request(app).get("/coin/receipts").expect(200);
+    expect(all.body.count).toBe(2);
+    const mine = await request(app).get(`/coin/receipts?agent=${AGENT}`).expect(200);
+    expect(mine.body.count).toBe(1);
+    expect(mine.body.receipts[0].receipt.agent).toBe(AGENT);
+  });
+
+  it("serves neither route when the shop signs nothing", async () => {
+    const app = createApp({ shop, deps: deps(), secret: SECRET });
+    await request(app).get("/coin/receipt-key").expect(404);
+    await request(app).get("/coin/receipts").expect(404);
   });
 });

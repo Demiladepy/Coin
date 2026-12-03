@@ -108,6 +108,9 @@ importers:
       '@coin/policy':
         specifier: workspace:*
         version: link:../../packages/policy
+      '@coin/receipts':
+        specifier: workspace:*
+        version: link:../../packages/receipts
       '@coin/shop':
         specifier: workspace:*
         version: link:../../packages/shop
@@ -173,6 +176,8 @@ importers:
         specifier: 4.15.0
         version: 4.15.0
 
+  packages/receipts: {}
+
   packages/renewer:
     dependencies:
       '@coin/authority':
@@ -187,6 +192,9 @@ importers:
       '@coin/policy':
         specifier: workspace:*
         version: link:../policy
+      '@coin/receipts':
+        specifier: workspace:*
+        version: link:../receipts
       '@x402/core':
         specifier: 2.32.0
         version: 2.32.0

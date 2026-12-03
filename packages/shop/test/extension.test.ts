@@ -1,13 +1,26 @@
 import { describe, expect, it } from "vitest";
 import { AfterSettleAbortError } from "@x402/core/server";
+import type { PaymentRequirements } from "@x402/core/types";
 import type { ReconciliationGap } from "@coin/authority";
+import {
+  InMemoryStore,
+  ReceiptBook,
+  generateReceiptKey,
+  receiptAnswersOffer,
+  signerFromPem,
+  verifierFromJwk,
+  verifyOffer,
+  verifyReceipt,
+} from "@coin/receipts";
 import { COIN_EXTENSION_KEY, createCoinExtension } from "../src/index.js";
 import {
   AGENT,
   CAP,
+  DOMAIN,
   LEASE_EXPIRY,
   SETTLEMENT_TX,
   SHOP,
+  SPONSOR,
   fakeDeps,
   fakeRecorder,
   requirements,
@@ -271,5 +284,329 @@ describe("amounts over the JSON boundary", () => {
     const result = await extension.hooks?.onBeforeVerify?.(undefined, verifyContext());
     expect(result).toBeUndefined();
     expect(status().agent).toBe(AGENT);
+  });
+});
+
+describe("signed receipts", () => {
+  const key = generateReceiptKey();
+  const signer = signerFromPem(key.privateKeyPem);
+  const verifier = verifierFromJwk(key.publicKeyJwk);
+
+  function makeBook(): ReceiptBook {
+    return new ReceiptBook({ signer, shop: SHOP, domain: DOMAIN, store: new InMemoryStore() });
+  }
+
+  function offerFor(book: ReceiptBook) {
+    return book.offer({
+      resource: `https://${DOMAIN}/orders`,
+      asset: "EURR",
+      decimals: 2,
+      amount: 1_800n,
+      description: "Two bottles, Carignan 2021",
+    });
+  }
+
+  it("advertises the key a receipt can be checked with, on the 402", async () => {
+    const book = makeBook();
+    const extension = createCoinExtension({
+      deps: fakeDeps(),
+      recorder: fakeRecorder(),
+      contractAddress: "9001,0",
+      receipts: book,
+    });
+    const enriched = await extension.enrichPaymentRequiredResponse?.(
+      {} as never,
+      {
+        requirements: [requirements()],
+        resourceInfo: { url: `https://${DOMAIN}/orders` },
+        paymentRequiredResponse: { x402Version: 2, resource: { url: "x" }, accepts: [] },
+      } as never,
+    );
+    const info = (enriched as { info: Record<string, unknown> }).info;
+    expect(info["receiptKeyId"]).toBe(book.keyId);
+    expect(info["receiptKey"]).toEqual(key.publicKeyJwk);
+  });
+
+  it("signs a receipt that names the offer it answers", async () => {
+    const book = makeBook();
+    const offer = offerFor(book);
+    const recorder = fakeRecorder();
+    const extension = createCoinExtension({
+      deps: fakeDeps(),
+      recorder,
+      contractAddress: "9001,0",
+      receipts: book,
+    });
+
+    const context = settleResultContext();
+    await extension.hooks?.onAfterSettle?.({} as never, context);
+    const enriched = (await extension.enrichSettlementResponse?.({} as never, context)) as Record<
+      string,
+      unknown
+    >;
+
+    const signed = enriched["receipt"] as Parameters<typeof verifyReceipt>[1];
+    expect(signed).toBeDefined();
+    const result = verifyReceipt(verifier, signed);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    expect(result.document.offerDigest).toBe(offer.digest);
+    expect(result.document.amount).toBe("1800");
+    expect(result.document.settlementTx).toBe(SETTLEMENT_TX);
+    // The record_spend hash the recorder returned, carried across the hooks.
+    expect(result.document.recordTx).toBe("record-tx");
+    expect(receiptAnswersOffer(result.document, offer.offer, offer.digest)).toEqual({ ok: true });
+  });
+
+  it("prefers the offer digest the shop declared in the requirements", async () => {
+    const book = makeBook();
+    const decoy = offerFor(book);
+    const declared = book.offer({
+      resource: `https://${DOMAIN}/orders`,
+      asset: "EURR",
+      decimals: 2,
+      amount: 1_800n,
+      description: "A different basket at the same price",
+    });
+    expect(declared.digest).not.toBe(decoy.digest);
+
+    const extension = createCoinExtension({
+      deps: fakeDeps(),
+      recorder: fakeRecorder(),
+      contractAddress: "9001,0",
+      receipts: book,
+    });
+    const context = settleResultContext();
+    (context as { requirements: PaymentRequirements }).requirements = requirements({
+      extra: {
+        feePayer: SPONSOR,
+        coin: { action: "pay", context: { category: "wine" }, offerDigest: declared.digest },
+      },
+    });
+
+    await extension.hooks?.onAfterSettle?.({} as never, context);
+    const enriched = (await extension.enrichSettlementResponse?.({} as never, context)) as Record<
+      string,
+      unknown
+    >;
+    const result = verifyReceipt(verifier, enriched["receipt"] as Parameters<typeof verifyReceipt>[1]);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.document.offerDigest).toBe(declared.digest);
+  });
+
+  it("ignores a declared digest this shop never signed, and falls back to its book", async () => {
+    const book = makeBook();
+    const offer = offerFor(book);
+    const extension = createCoinExtension({
+      deps: fakeDeps(),
+      recorder: fakeRecorder(),
+      contractAddress: "9001,0",
+      receipts: book,
+    });
+    const context = settleResultContext();
+    (context as { requirements: PaymentRequirements }).requirements = requirements({
+      extra: {
+        feePayer: SPONSOR,
+        coin: { action: "pay", context: { category: "wine" }, offerDigest: "f".repeat(64) },
+      },
+    });
+
+    await extension.hooks?.onAfterSettle?.({} as never, context);
+    const enriched = (await extension.enrichSettlementResponse?.({} as never, context)) as Record<
+      string,
+      unknown
+    >;
+    const result = verifyReceipt(verifier, enriched["receipt"] as Parameters<typeof verifyReceipt>[1]);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.document.offerDigest).toBe(offer.digest);
+  });
+
+  it("says offerDigest is null when there was no offer, rather than inventing one", async () => {
+    const book = makeBook();
+    const extension = createCoinExtension({
+      deps: fakeDeps(),
+      recorder: fakeRecorder(),
+      contractAddress: "9001,0",
+      receipts: book,
+    });
+    const context = settleResultContext();
+    await extension.hooks?.onAfterSettle?.({} as never, context);
+    const enriched = (await extension.enrichSettlementResponse?.({} as never, context)) as Record<
+      string,
+      unknown
+    >;
+    const result = verifyReceipt(verifier, enriched["receipt"] as Parameters<typeof verifyReceipt>[1]);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.document.offerDigest).toBeNull();
+  });
+
+  it("issues no receipt at all when the shop signs none", async () => {
+    const extension = createCoinExtension({
+      deps: fakeDeps(),
+      recorder: fakeRecorder(),
+      contractAddress: "9001,0",
+    });
+    const context = settleResultContext();
+    const enriched = (await extension.enrichSettlementResponse?.({} as never, context)) as Record<
+      string,
+      unknown
+    >;
+    expect(enriched["receipt"]).toBeUndefined();
+  });
+
+  it("does not undo a settled payment because signing a receipt failed", async () => {
+    const book = makeBook();
+    offerFor(book);
+    // A book that throws on `receipt` stands in for a broken signer or a full
+    // disk. The payment has already settled; the receipt is bookkeeping.
+    const broken = Object.create(book) as ReceiptBook;
+    Object.defineProperty(broken, "receipt", {
+      value: () => {
+        throw new Error("signer unavailable");
+      },
+    });
+
+    const extension = createCoinExtension({
+      deps: fakeDeps(),
+      recorder: fakeRecorder(),
+      contractAddress: "9001,0",
+      receipts: broken,
+    });
+    const context = settleResultContext();
+    await extension.hooks?.onAfterSettle?.({} as never, context);
+    const enriched = (await extension.enrichSettlementResponse?.({} as never, context)) as Record<
+      string,
+      unknown
+    >;
+    expect(enriched["allowed"]).toBe(true);
+    expect(enriched["receipt"]).toBeUndefined();
+  });
+});
+
+describe("the signed offer on the 402", () => {
+  const key = generateReceiptKey();
+  const signer = signerFromPem(key.privateKeyPem);
+  const verifier = verifierFromJwk(key.publicKeyJwk);
+
+  function build402(extra: Partial<Parameters<typeof createCoinExtension>[0]> = {}) {
+    const book = new ReceiptBook({ signer, shop: SHOP, domain: DOMAIN, store: new InMemoryStore() });
+    const extension = createCoinExtension({
+      deps: fakeDeps(),
+      recorder: fakeRecorder(),
+      contractAddress: CONTRACT,
+      receipts: book,
+      offerDecimals: 2,
+      ...extra,
+    });
+    const context = {
+      requirements: [requirements()],
+      resourceInfo: { url: `https://${DOMAIN}/orders` },
+      paymentRequiredResponse: { x402Version: 2, resource: { url: "x" }, accepts: [] },
+    } as never;
+    return { book, extension, context };
+  }
+
+  it("signs the price before the money moves", async () => {
+    const { extension, context } = build402({
+      describeOffer: () => "Two bottles, Carignan 2021",
+    });
+    const enriched = (await extension.enrichPaymentRequiredResponse?.(undefined, context)) as {
+      info: Record<string, unknown>;
+    };
+
+    const result = verifyOffer(verifier, enriched.info["offer"] as never);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.document.amount).toBe("1800");
+    expect(result.document.asset).toBe("EURR");
+    expect(result.document.action).toBe("pay");
+    expect(result.document.description).toBe("Two bottles, Carignan 2021");
+    expect(result.document.resource).toBe(`https://${DOMAIN}/orders`);
+    expect(enriched.info["offerDigest"]).toBe(result.digest);
+  });
+
+  it("falls back to the resource when the shop describes nothing", async () => {
+    const { extension, context } = build402();
+    const enriched = (await extension.enrichPaymentRequiredResponse?.(undefined, context)) as {
+      info: Record<string, unknown>;
+    };
+    const result = verifyOffer(verifier, enriched.info["offer"] as never);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.document.description).toBe(`https://${DOMAIN}/orders`);
+  });
+
+  it("signs no offer when the shop has not said what its decimals mean", async () => {
+    const book = new ReceiptBook({ signer, shop: SHOP, domain: DOMAIN, store: new InMemoryStore() });
+    const extension = createCoinExtension({
+      deps: fakeDeps(),
+      recorder: fakeRecorder(),
+      contractAddress: CONTRACT,
+      receipts: book,
+    });
+    const enriched = (await extension.enrichPaymentRequiredResponse?.(undefined, {
+      requirements: [requirements()],
+      resourceInfo: { url: `https://${DOMAIN}/orders` },
+      paymentRequiredResponse: { x402Version: 2, resource: { url: "x" }, accepts: [] },
+    } as never)) as { info: Record<string, unknown> };
+
+    expect(enriched.info["offer"]).toBeUndefined();
+    // The key is still advertised: a receipt is coming, it just will not be
+    // bound to a signed price.
+    expect(enriched.info["receiptKeyId"]).toBe(book.keyId);
+  });
+
+  it("still serves the 402 when signing the offer fails", async () => {
+    const book = new ReceiptBook({ signer, shop: SHOP, domain: DOMAIN, store: new InMemoryStore() });
+    const broken = Object.create(book) as ReceiptBook;
+    Object.defineProperty(broken, "offer", {
+      value: () => {
+        throw new Error("signer unavailable");
+      },
+    });
+    const extension = createCoinExtension({
+      deps: fakeDeps(),
+      recorder: fakeRecorder(),
+      contractAddress: CONTRACT,
+      receipts: broken,
+      offerDecimals: 2,
+    });
+    const enriched = (await extension.enrichPaymentRequiredResponse?.(undefined, {
+      requirements: [requirements()],
+      resourceInfo: { url: `https://${DOMAIN}/orders` },
+      paymentRequiredResponse: { x402Version: 2, resource: { url: "x" }, accepts: [] },
+    } as never)) as { info: Record<string, unknown> };
+
+    expect(enriched.info["rule"]).toBe("tenth");
+    expect(enriched.info["offer"]).toBeUndefined();
+  });
+
+  it("binds the receipt to the offer the 402 carried, end to end", async () => {
+    const { extension, context } = build402({ describeOffer: () => "Two bottles, Carignan 2021" });
+    const enriched = (await extension.enrichPaymentRequiredResponse?.(undefined, context)) as {
+      info: Record<string, unknown>;
+    };
+    const offered = verifyOffer(verifier, enriched.info["offer"] as never);
+    expect(offered.ok).toBe(true);
+    if (!offered.ok) return;
+
+    const settle = settleResultContext();
+    await extension.hooks?.onAfterSettle?.({} as never, settle);
+    const response = (await extension.enrichSettlementResponse?.({} as never, settle)) as Record<
+      string,
+      unknown
+    >;
+    const got = verifyReceipt(verifier, response["receipt"] as never);
+    expect(got.ok).toBe(true);
+    if (!got.ok) return;
+
+    // The whole point: what the shop promised and what it charged are the same
+    // document, and a third party with only the public key can check it.
+    expect(receiptAnswersOffer(got.document, offered.document, offered.digest)).toEqual({ ok: true });
+    expect(got.document.offerDigest).toBe(enriched.info["offerDigest"]);
   });
 });

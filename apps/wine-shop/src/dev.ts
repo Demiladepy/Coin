@@ -2,6 +2,7 @@ import type { CoinAuthorityDeps, RelationshipStatus, SpendRecord } from "@coin/a
 import type { CoinTerms } from "@coin/policy";
 import { WINE_SHOP_POLICY, domainHash, policyHash } from "@coin/policy";
 import { DecisionLog, issueActionToken } from "@coin/shop";
+import { InMemoryStore, ReceiptBook, generateReceiptKey, signerFromPem } from "@coin/receipts";
 import { createApp } from "./app.js";
 import type { ShopIdentity } from "./catalogue.js";
 
@@ -134,12 +135,69 @@ export function main(): void {
   };
   const world = devWorld();
   const decisions = new DecisionLog(60);
-  const app = createApp({ shop, deps: world.deps, secret: SECRET, decisions });
+  // A real key and real signatures, over a relationship that is a variable.
+  // The crypto is the honest part of dev mode; the relationship is not.
+  const receipts = new ReceiptBook({
+    signer: signerFromPem(generateReceiptKey().privateKeyPem),
+    shop: SHOP_ACCOUNT,
+    domain: DOMAIN,
+    store: new InMemoryStore(50),
+  });
 
-  // Dev-only: lets the demo show a live refusal without a wallet.
-  app.post("/dev/revoke", (_req, res) => {
-    world.revoke();
-    res.json({ revoked: true, note: "the owner has withdrawn authority; try the routes again" });
+  const app = createApp({
+    shop,
+    deps: world.deps,
+    secret: SECRET,
+    decisions,
+    receipts,
+    ephemeralReceiptKey: true,
+    // Registered before the catch-all 404. Added to the returned app instead,
+    // they would never be reached — which is exactly what happened to
+    // `/dev/revoke` until the seam existed.
+    extraRoutes: (dev) => {
+      // Lets the demo show a live refusal without a wallet.
+      dev.post("/dev/revoke", (_req, res) => {
+        world.revoke();
+        res.json({ revoked: true, note: "the owner has withdrawn authority; try the routes again" });
+      });
+
+      /**
+       * Sign an offer and a receipt for it, so the pair can be looked at
+       * without a facilitator. Both are real documents under a real key; what
+       * is fake is that no money moved, which the answer says.
+       */
+      dev.post("/dev/receipt", (_req, res) => {
+        const status = devStatus();
+        const offer = receipts.offer({
+          resource: `https://${DOMAIN}/orders`,
+          asset: status.tokenId,
+          decimals: status.decimals,
+          amount: 1_800n,
+          description: "Rioja Reserva 2021 (wine-rioja-2021)",
+        });
+        const { receipt, signed } = receipts.receipt({
+          offerDigest: offer.digest,
+          relationshipId: status.id,
+          agent: status.agent,
+          owner: status.owner,
+          action: "pay",
+          asset: status.tokenId,
+          decimals: status.decimals,
+          amount: 1_800n,
+          remaining: status.remaining - 1_800n,
+          cap: status.cap,
+          periodEnd: status.periodEnd,
+          policyHash: status.policyHash,
+          settlementTx: "dev-settlement-not-a-real-transaction",
+          recordTx: null,
+        });
+        res.json({
+          note: "Real signatures over a relationship that is a variable. No money moved.",
+          offer: { document: offer.offer, signed: offer.signed },
+          receipt: { document: receipt, signed },
+        });
+      });
+    },
   });
 
   const token = issueActionToken(SECRET, {
@@ -152,14 +210,20 @@ export function main(): void {
   const port = Number(process.env["WINE_SHOP_PORT"] ?? 4021);
   app.listen(port, () => {
     const base = `http://localhost:${port}`;
-    console.log(`\n[coin] DEV MODE — no chain, no keys, no facilitator.`);
+    console.log(`
+[coin] DEV MODE — no chain, no keys, no facilitator.`);
     console.log(`[coin] The policy, the terms hash and every refusal are real.`);
-    console.log(`[coin] The relationship is a variable. Do not demo this.\n`);
+    console.log(`[coin] The relationship is a variable. Do not demo this.
+`);
     console.log(`  The shop's own view   ${base}/`);
     console.log(`  Allowed action        curl -H "authorization: Bearer ${token}" ${base}/orders`);
     console.log(`  Refused action        curl -X POST -H "authorization: Bearer ${token}" ${base}/orders/ord_1/address`);
     console.log(`  No token at all       curl ${base}/orders`);
+    console.log(`  Sign a receipt        curl -X POST ${base}/dev/receipt`);
+    console.log(`  The key to check it   curl ${base}/coin/receipt-key`);
     console.log(`  Then stop the agent   curl -X POST ${base}/dev/revoke`);
-    console.log(`\n  Watch ${base}/ while you run those.\n`);
+    console.log(`
+  Watch ${base}/ while you run those.
+`);
   });
 }

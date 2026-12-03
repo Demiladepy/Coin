@@ -14,6 +14,7 @@ import type {
   TenthRuleResult,
 } from "@coin/authority";
 import { applyTenthRule, readSender } from "@coin/authority";
+import type { ReceiptBook, Signed } from "@coin/receipts";
 import { type DecisionObserver, type DecisionPhase, notify } from "./decisions.js";
 
 /** The extension key, used in `extensions` on both the 402 and the payload. */
@@ -53,6 +54,40 @@ export interface CoinExtensionConfig {
   readonly onDecision?: DecisionObserver;
   /** Issued on a successful payment so non-payment routes need no micro-fee. */
   readonly issueActionToken?: (result: { relationshipId: bigint; leaseExpiry: Date }) => string;
+  /**
+   * The shop's book of signed offers and receipts.
+   *
+   * When present, the 402 advertises the key a receipt can be checked with,
+   * and a settled payment comes back with a signed receipt naming the offer it
+   * answers. The chain says 18.00 moved under relationship 7; the receipt says
+   * what was bought, at the price the shop had already committed to. See
+   * `@coin/receipts`.
+   *
+   * Entirely optional. A shop that does not want to sign anything still gets
+   * the tenth rule.
+   */
+  readonly receipts?: ReceiptBook;
+  /**
+   * The decimals of the asset this shop prices in, so an offer can be read as
+   * money rather than as base units.
+   *
+   * Required to mint **offers**: without it the extension still signs receipts,
+   * but with `offerDigest: null`, because an offer that cannot say what its
+   * amount means is not worth signing. Receipts take their decimals from the
+   * relationship's own terms, which is what the cap is enforced in — if the
+   * two ever disagree, `receiptAnswersOffer` says so instead of papering over
+   * it.
+   */
+  readonly offerDecimals?: number;
+  /**
+   * One line describing what is being sold, for the offer and so for the
+   * receipt. Given the requirements and the resource URL.
+   *
+   * Defaults to the resource URL, which is honest but dull. A shop that knows
+   * it is selling two bottles of Carignan should say so: this line is the only
+   * part of a receipt that answers "what did my agent actually buy".
+   */
+  readonly describeOffer?: (requirements: PaymentRequirements, resource: string) => string;
 }
 
 /**
@@ -81,6 +116,24 @@ export interface CoinExtensionConfig {
 export function createCoinExtension(config: CoinExtensionConfig): ResourceServerExtension {
   const mode = config.onUnrecordedSpend ?? "fail-closed";
   const raiseGap = config.onReconciliationGap ?? (() => {});
+
+  /**
+   * The `record_spend` hash for a settlement, between the hook that writes it
+   * and the hook that puts it on the receipt.
+   *
+   * x402 runs `onAfterSettle` before `enrichSettlementResponse`, and only the
+   * first one sees the recorder's answer. Keyed by the settlement transaction,
+   * which is unique, and trimmed hard: this is a relay between two hooks of
+   * one request, not a cache.
+   */
+  const recordedBy = new Map<string, string | null>();
+  const remember = (settlementTx: string, recordTx: string | null): void => {
+    recordedBy.set(settlementTx, recordTx);
+    if (recordedBy.size > 64) {
+      const oldest = recordedBy.keys().next();
+      if (!oldest.done) recordedBy.delete(oldest.value);
+    }
+  };
 
   const check = async (
     payload: PaymentPayload,
@@ -148,6 +201,21 @@ export function createCoinExtension(config: CoinExtensionConfig): ResourceServer
         info["payTo"] = requirements.payTo;
         info["asset"] = requirements.asset;
       }
+      if (config.receipts !== undefined) {
+        // The key, so an agent can check whatever comes back later.
+        info["receiptKeyId"] = config.receipts.keyId;
+        info["receiptKey"] = config.receipts.publicKey.jwk;
+
+        // And the offer itself: the shop's price commitment, signed *before*
+        // the money moves. The agent keeps it; the shop keeps it too, and
+        // finds it again at settlement to bind the receipt to it. Without this
+        // a shop could settle and then describe the sale however it liked.
+        const offer = mintOffer(config, requirements, resourceOfContext(context));
+        if (offer !== null) {
+          info["offer"] = offer.signed;
+          info["offerDigest"] = offer.digest;
+        }
+      }
       return { info };
     },
 
@@ -211,7 +279,7 @@ export function createCoinExtension(config: CoinExtensionConfig): ResourceServer
         }
 
         try {
-          await config.recorder.recordSpend({
+          const written = await config.recorder.recordSpend({
             relationshipId: result.status.id,
             amount: result.amount,
             policyHash: result.status.policyHash,
@@ -219,6 +287,7 @@ export function createCoinExtension(config: CoinExtensionConfig): ResourceServer
             // Optimistic concurrency, so a retry cannot double-count.
             expectedSettledCount: result.status.settledCount,
           });
+          remember(context.result.transaction, written.transactionHash);
           report("record", payload, requirements, result);
           return;
         } catch (error) {
@@ -229,16 +298,21 @@ export function createCoinExtension(config: CoinExtensionConfig): ResourceServer
           try {
             const fresh = await config.deps.resolve(result.status.agent, result.status.shop);
             if (fresh !== null && fresh.settledCount > result.status.settledCount) {
+              // It landed, but we never saw its hash. `null` rather than a
+              // guess: a receipt that names the wrong transaction is worse
+              // than one that admits it does not know.
+              remember(context.result.transaction, null);
               report("record", payload, requirements, result);
               return; // The first attempt landed after all.
             }
-            await config.recorder.recordSpend({
+            const written = await config.recorder.recordSpend({
               relationshipId: result.status.id,
               amount: result.amount,
               policyHash: result.status.policyHash,
               paymentRef: context.result.transaction,
               expectedSettledCount: fresh?.settledCount ?? result.status.settledCount,
             });
+            remember(context.result.transaction, written.transactionHash);
             report("record", payload, requirements, result);
             return;
           } catch (retryError) {
@@ -278,6 +352,8 @@ export function createCoinExtension(config: CoinExtensionConfig): ResourceServer
               relationshipId: result.status.id,
               leaseExpiry: result.status.leaseExpiry,
             });
+      const receipt = signReceiptFor(config, context, result, recordedBy);
+
       return {
         allowed: true,
         relationshipId: result.status.id.toString(),
@@ -290,9 +366,133 @@ export function createCoinExtension(config: CoinExtensionConfig): ResourceServer
         leaseExpiry: result.status.leaseExpiry.toISOString(),
         policyHash: result.status.policyHash,
         ...(token === undefined ? {} : { actionToken: token }),
+        ...(receipt === null ? {} : { receipt }),
       };
     },
   };
+}
+
+/**
+ * The signed receipt for a settled sale, or `null` when this shop signs none.
+ *
+ * Two ways to find the offer this sale answers, in order of strength: the
+ * digest the shop put in the requirements, which the client echoes back
+ * untouched, and failing that a match in the shop's own book on resource,
+ * asset, amount and action. If neither finds one the receipt says
+ * `offerDigest: null`, because inventing an offer here would turn a
+ * pre-commitment into a story told afterwards.
+ *
+ * It never throws. A receipt is evidence, and evidence is bookkeeping: the
+ * money has already moved and the spend is already booked, so a failure to
+ * sign a record of it must not undo either. Same rule as the decision log —
+ * authority fails closed, bookkeeping fails open.
+ */
+function signReceiptFor(
+  config: CoinExtensionConfig,
+  context: SettleResultContext,
+  result: Extract<TenthRuleResult, { ok: true }>,
+  recordedBy: Map<string, string | null>,
+): Signed | null {
+  const book = config.receipts;
+  if (book === undefined) return null;
+
+  try {
+    const requirements = context.requirements as PaymentRequirements;
+    const payload = context.paymentPayload as PaymentPayload;
+    const action = actionOf(requirements);
+    const declared = declaredOfferDigest(requirements);
+
+    const offerDigest =
+      declared !== null && book.knownOffer(declared)
+        ? declared
+        : (book.offerFor({
+            resource: resourceOf(payload),
+            asset: requirements.asset,
+            amount: result.amount.toString(),
+            action,
+          })?.digest ?? null);
+
+    const settlementTx = context.result.transaction;
+    const { signed } = book.receipt({
+      offerDigest,
+      relationshipId: result.status.id,
+      agent: result.status.agent,
+      owner: result.status.owner,
+      action,
+      asset: result.status.tokenId,
+      decimals: result.status.decimals,
+      amount: result.amount,
+      remaining: result.status.remaining,
+      cap: result.status.cap,
+      periodEnd: result.status.periodEnd,
+      policyHash: result.status.policyHash,
+      settlementTx,
+      recordTx: recordedBy.get(settlementTx) ?? null,
+    });
+    recordedBy.delete(settlementTx);
+    return signed;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The signed offer for a 402, when this shop signs offers at all.
+ *
+ * Never throws, for the same reason the receipt never does: a 402 that cannot
+ * be enriched is still a perfectly good 402, and a shop whose payments stop
+ * because its receipt signer is unhappy has traded a working payment path for
+ * a nicer audit trail.
+ */
+function mintOffer(
+  config: CoinExtensionConfig,
+  requirements: PaymentRequirements | null,
+  resource: string,
+): { readonly signed: Signed; readonly digest: string } | null {
+  const book = config.receipts;
+  const decimals = config.offerDecimals;
+  if (book === undefined || decimals === undefined || requirements === null) return null;
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 30) return null;
+
+  let amount: bigint;
+  try {
+    amount = BigInt(requirements.amount);
+  } catch {
+    return null;
+  }
+
+  try {
+    const { signed, digest } = book.offer({
+      resource,
+      action: actionOf(requirements),
+      asset: requirements.asset,
+      decimals,
+      amount,
+      description: config.describeOffer?.(requirements, resource) ?? resource,
+      // Comfortably longer than `maxTimeoutSeconds`, so the offer is still
+      // live at settlement, and far short of an hour.
+      validForSeconds: 10 * 60,
+    });
+    return { signed, digest };
+  } catch {
+    return null;
+  }
+}
+
+function resourceOfContext(context: { resourceInfo?: { url?: unknown } }): string {
+  return typeof context.resourceInfo?.url === "string" ? context.resourceInfo.url : "";
+}
+
+/** `extra.coin.offerDigest`, when the shop put one there. */
+function declaredOfferDigest(requirements: PaymentRequirements): string | null {
+  const extra = requirements.extra as { coin?: { offerDigest?: unknown } } | undefined;
+  const value = extra?.coin?.offerDigest;
+  return typeof value === "string" && /^[0-9a-f]{64}$/.test(value) ? value : null;
+}
+
+function resourceOf(payload: PaymentPayload): string {
+  const resource = (payload as { resource?: { url?: unknown } }).resource;
+  return typeof resource?.url === "string" ? resource.url : "";
 }
 
 function describeGap(

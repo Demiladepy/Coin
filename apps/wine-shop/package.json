@@ -16,7 +16,8 @@
     "@x402/core": "2.32.0",
     "@x402/express": "2.32.0",
     "express": "^5.1.0",
-    "@x402/concordium": "2.32.0"
+    "@x402/concordium": "2.32.0",
+    "@coin/receipts": "workspace:*"
   },
   "devDependencies": {
     "@types/express": "^5",
