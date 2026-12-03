@@ -106,6 +106,11 @@ A resource server advertises that it enforces an authority check:
 | `resolvesBy` | string | Yes | `sender-recipient` (default, no payer involvement) or `id` (the payer must echo an `id`). |
 | `required` | boolean | Yes | Whether the server refuses payers with no authority record. `false` means the check is advisory and a payment without one still settles. |
 | `id` | string | No | Present only when `resolvesBy` is `id`. |
+| `receiptKeyId` | string | No | See *Composing with `offer-receipt`*. |
+| `receiptKid` | string | No | The `did:web` URL a signed artifact's `kid` names. |
+| `receiptKey` | object | No | The same key inline, as a JWK. A convenience: it saves a fetch for a client that trusts this response, and proves nothing to one that does not. |
+| `offers` | array | No | Signed offers, in `offer-receipt`'s shape, for a server that implements only this extension. |
+| `offerDigest` | string | No | Hex SHA-256 over the offer's signed payload bytes. |
 
 **`maxTimeoutSeconds` matters more under this extension than without it.** It
 bounds how long a signed payment stays spendable, and therefore the window in
@@ -206,6 +211,146 @@ wrong limit, or against none.
 
 ---
 
+## Composing with `offer-receipt`
+
+Everything above concerns **authority**: whether a payer is allowed to be
+spending. A server that enforces authority usually also wants to answer a
+second question later — *what was this payment for?* — and the chain cannot
+answer it. A settlement records that an amount moved between two accounts. It
+does not record the basket, and most servers would not want it to.
+
+x402 already answers that question. [`extension-offer-and-receipt`](extension-offer-and-receipt.md)
+specifies signed offers and receipts, their payloads, their JWS and EIP-712
+envelopes, and — the part most easily skipped — the requirement that a verifier
+confirm the signing key is *authorized* for the resource, not merely that the
+signature is valid.
+
+**This extension does not redefine any of that.** An earlier draft of this
+document did, with its own envelope and its own field names, and that was a
+mistake: two envelopes for one job are worse than either envelope. What follows
+is only the part `offer-receipt` leaves open, which is what an authority-aware
+server has to add to a receipt for the receipt to be worth keeping.
+
+A server MAY implement `coin-authority` without `offer-receipt`, and the
+reverse. A server that implements both SHOULD do what this section describes.
+
+### What an authority server adds to the payload
+
+`offer-receipt` fixes the required payload fields and says nothing about
+others. A `coin-authority` server that signs artifacts puts its additions in a
+single `coin` member of the **signed payload**:
+
+```json
+{
+  "version": 1,
+  "network": "ccd:4221332d34e1694168c2a0c0b3fd0f27",
+  "resourceUrl": "https://vinoteca.example/orders",
+  "payer": "3kBx2h5Y2veb4hZvAE2c1Zr6DYJwWbPr9xQJJBPWyFnXHF9UuN",
+  "issuedAt": 1796340000,
+  "transaction": "a1b2c3…",
+  "coin": {
+    "v": 1,
+    "offerDigest": "1f0c…e4",
+    "relationshipId": "7",
+    "owner": "2wkBET2rRgE8pahuaczxKbmv7ciehqsne57F9gtzf1PVdr2VP3",
+    "shop": "4FmiTW2L4RvCsSVTjFAavYvrgnPLGNj43eiwPYmbhNqtAcMbWW",
+    "domain": "vinoteca.example",
+    "action": "pay",
+    "asset": "EURR",
+    "decimals": 2,
+    "amount": "1800",
+    "remaining": "4200",
+    "cap": "6000",
+    "periodEnd": "2026-12-20T00:00:00Z",
+    "policyHash": "b3f1…",
+    "recordTx": "c9d0…"
+  }
+}
+```
+
+The nesting is what makes this compose rather than fork. A verifier that
+implements only `offer-receipt` reads the top-level fields, verifies the
+signature over the whole payload, and ignores a member it does not recognise. A
+verifier that knows `coin-authority` reads `coin` as well, and gets it **under
+the same signature** rather than alongside it. Nothing is signed twice and
+nothing load-bearing sits outside the signature.
+
+An offer's `coin` member carries `domain`, `action`, `decimals`, `description`
+and `nonce` on the same basis: an offer in an authority system is judged by a
+policy, and a policy needs to know which action is being attempted and what
+the amount means.
+
+### Where the artifacts go
+
+Per `offer-receipt`, offers belong in `extensions["offer-receipt"].info.offers[]`
+and the receipt in `extensions["offer-receipt"].info.receipt`. A server
+implementing both extensions SHOULD place them there and nowhere else.
+
+A server implementing only `coin-authority` MAY place the same artifacts, in
+the same shape, under its own `info` — `offers[]`, `offerDigest`, and
+`receipt` — because an extension can only write its own `info`. The bytes are
+identical either way, which is the point: the location is a deployment detail
+and the artifact is not.
+
+### Requirements on an implementation
+
+- **`format: "jws"` with `alg: "EdDSA"`** is what this document's reference
+  implementation signs, over Ed25519. `offer-receipt` permits it; this
+  extension requires nothing further of the algorithm.
+- **The signed payload MUST be canonical JSON** (JCS, RFC 8785). `offer-receipt`
+  does not require this of the JWS branch, where the signature is over the
+  bytes as sent. `coin-authority` does, because `coin.offerDigest` names an
+  offer by the SHA-256 of its signed payload bytes, and two encodings of one
+  document would be two names for it. A verifier SHOULD re-encode the parsed
+  payload and reject a mismatch.
+- **The JWS protected header MUST include `typ`**: `application/x402-offer+json`
+  for an offer, `application/x402-receipt+json` for a receipt. This is the one
+  place where this extension asks for more than `offer-receipt`'s JWS branch,
+  and the reason is a gap in that branch rather than a preference. The EIP-712
+  branch separates the two document types by signing domain (`name: "x402
+  offer"` against `"x402 receipt"`), so a signature over an offer cannot be
+  read as a signature over a receipt. The JWS branch has no equivalent: both
+  are a bare `{alg, kid}` header over a JSON object, and the only thing
+  preventing confusion is that the required field sets happen to differ — a
+  defence by accident. `typ` is JOSE's mechanism for exactly this, it is inside
+  the protected header and therefore inside the signature, and a verifier that
+  asked for a receipt can reject an offer before reading a single field.
+  *This requirement is proposed upstream; see the note at the end of this
+  document.*
+- **Signer authorization MUST be checked, by `did:web`.** `offer-receipt`
+  requires authorization to be verified and mandates no mechanism. This
+  extension picks `did:web`, because it needs no registry, no chain write and
+  no DNS access: `kid` is `did:web:<domain>#<fragment>`, which resolves to
+  `https://<domain>/.well-known/did.json`, and the document says which key the
+  domain authorizes under `assertionMethod`. A verifier MUST confirm the
+  document's own `id` matches the domain it was fetched from, and MUST reject a
+  key that is published but not listed as an assertion method.
+  The authority is the domain, which is also what the authority record on chain
+  is scoped to (`shopDomainHash`), so a receipt and an authority record are
+  anchored to the same name. As `offer-receipt` notes, a DID document is
+  mutable and therefore attests to the present; a verifier checking a receipt
+  after a key rotation has weaker evidence, and this extension does not fix
+  that.
+- **Verification order is normative.** Resolve the key, verify the signature,
+  and only then read a field of the payload. Nothing may act on the contents
+  of an unverified document.
+- **`coin.offerDigest` MAY be `null`.** A server that cannot find the offer a
+  settlement answers MUST say so rather than signing a reconstructed one,
+  which would turn a pre-commitment into a claim made after the fact.
+- **`coin.recordTx` MAY be `null`**, for the same reason: the spend record is a
+  separate transaction and it can fail after settlement has succeeded.
+- **Signing MUST NOT be able to fail a payment.** A server that cannot sign
+  still settles and still returns a valid `SettleResponse`, without a receipt.
+  Authority fails closed; bookkeeping fails open.
+- **`transaction` SHOULD be included.** `offer-receipt` makes it optional and
+  privacy-minimal by default, on the grounds that naming the settlement invites
+  correlation. The reasoning does not transfer here: the authority record this
+  payment happened under is already a public object on a public chain, and the
+  spend has already been written against it. There is no correlation left to
+  withhold, and withholding it would only make the receipt harder to check.
+
+---
+
 ## Where the check runs
 
 The extension does not require a particular component to perform it. Two
@@ -277,6 +422,57 @@ the authority records, a resource-server extension carrying the tenth rule, and
 a watcher that reconciles on-chain transfers against recorded spends.
 
 <https://github.com/Demiladepy/Coin>
+
+Its offers and receipts are checked against **`@x402/extensions/offer-receipt`**
+— upstream's own implementation — rather than against its own verifier, so the
+claim that it composes rather than forks is tested rather than asserted. That
+test covers three things: that the two canonicalizers produce identical bytes
+for the same payload, that `verifyOfferSignatureJWS` and
+`verifyReceiptSignatureJWS` accept artifacts this implementation signed, and
+that `extractOfferPayload` and `extractReceiptPayload` read them with no
+knowledge of `coin-authority` at all.
+
+A runnable version of the same check is `scripts/check-receipt.mjs`, which asks
+a live server for an offer and a receipt, resolves the `kid` through the served
+`did:web` document, and verifies both with upstream code only.
+
+---
+
+## Note to the editors: `typ` in the JWS branch
+
+One requirement in this document is not an extension of `offer-receipt` but a
+suggested correction to it, and it is separated out here so it can be taken or
+left on its own.
+
+`offer-receipt` §3.2 gives the EIP-712 branch domain separation between the two
+document types, through the domain `name` — `"x402 offer"` against
+`"x402 receipt"` — and says so explicitly. The JWS branch (§3.3) requires only
+`alg` and `kid`. A signed offer and a signed receipt are therefore both a bare
+`{alg, kid}` header over a JSON object, with nothing in the signed data saying
+which one it is.
+
+The practical gap is narrow, because the required field sets differ: an offer
+has `scheme`, `asset`, `payTo` and `amount`; a receipt has `payer` and
+`issuedAt`. A verifier that checks required fields after verifying will usually
+reject a swapped document. But that is a defence that falls out of the field
+lists rather than one the specification provides, and it weakens as either
+payload gains optional fields.
+
+The suggested fix is one line in §3.3: require the protected header to include
+`typ`, with values `application/x402-offer+json` and
+`application/x402-receipt+json`. It is a registered JOSE header parameter, it is
+inside the protected header and therefore inside the signature, it costs a
+verifier one string comparison before it parses anything, and it gives the JWS
+branch the separation the EIP-712 branch already has.
+
+It is backward-compatible in the direction that matters: a verifier that
+ignores `typ` is unaffected, which this implementation confirmed by checking
+its own `typ`-bearing artifacts with upstream's current verifier. It is not
+backward-compatible for a verifier that *requires* `typ` reading older
+artifacts, so it would want the usual treatment for a new MUST — which, given
+that §1 already marks wire shape and field placement as unstable while
+behavioural requirements are stable, is a question for the editors rather than
+for this document.
 
 ---
 

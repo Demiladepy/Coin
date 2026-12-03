@@ -1,5 +1,5 @@
-import { verifierFromJwk, verifyReceipt } from "@coin/receipts";
-import type { Receipt } from "@coin/receipts";
+import { claimedKid, verifierFromJwk, verifyReceipt } from "@coin/receipts";
+import type { ReceiptPayload } from "@coin/receipts";
 import type {
   KeyDirectory,
   PresentedReceipt,
@@ -57,21 +57,43 @@ export async function assess(options: AssessOptions): Promise<Standing> {
   const disputed = options.disputed ?? new Set<string>();
 
   const rejected: Rejected[] = [];
-  const accepted: { receipt: Receipt; domain: string }[] = [];
+  const accepted: { receipt: ReceiptPayload; domain: string }[] = [];
   const seen = new Set<string>();
   const keyCache = new Map<string, Awaited<ReturnType<KeyDirectory["resolve"]>>>();
 
   for (const presented of options.presented) {
-    const domain = presented.domain;
+    // The document names its own key in the `kid`, so an agent that did not
+    // label what it presented is not a problem. One whose document names no
+    // readable key is: there would be nothing to resolve it against.
+    const claimed = claimedKid(presented.artifact?.signature);
+    if (claimed === null) {
+      rejected.push({
+        domain: presented.domain ?? "",
+        reason: "no_domain",
+        message: "that receipt names no did:web key, so there is no key to check it against",
+      });
+      continue;
+    }
+    // A presenter that labels a receipt with one domain while the document
+    // names another is not making a mistake worth resolving for them.
+    if (presented.domain !== undefined && presented.domain !== claimed.domain) {
+      rejected.push({
+        domain: presented.domain,
+        reason: "domain_mismatch",
+        message: `that receipt was presented as ${presented.domain} and its key belongs to ${claimed.domain}`,
+      });
+      continue;
+    }
+    const domain = claimed.domain;
 
-    let jwk = keyCache.get(domain);
+    let jwk = keyCache.get(claimed.kid);
     if (jwk === undefined) {
       try {
-        jwk = await options.keys.resolve(domain);
+        jwk = await options.keys.resolve(domain, claimed.kid);
       } catch {
         jwk = null;
       }
-      keyCache.set(domain, jwk);
+      keyCache.set(claimed.kid, jwk);
     }
     if (jwk === null) {
       rejected.push({
@@ -84,7 +106,7 @@ export async function assess(options: AssessOptions): Promise<Standing> {
 
     let verified: ReturnType<typeof verifyReceipt>;
     try {
-      verified = verifyReceipt(verifierFromJwk(jwk), presented.signed);
+      verified = verifyReceipt(verifierFromJwk(jwk), presented.artifact);
     } catch {
       rejected.push({
         domain,
@@ -107,11 +129,11 @@ export async function assess(options: AssessOptions): Promise<Standing> {
       continue;
     }
 
-    const receipt = verified.document;
+    const receipt = verified.payload;
 
     // The receipt has to be about this agent. Otherwise an agent could borrow
     // somebody else's history wholesale.
-    if (receipt.agent !== options.agent) {
+    if (receipt.payer !== options.agent) {
       rejected.push({
         domain,
         reason: "wrong_agent",
@@ -123,32 +145,32 @@ export async function assess(options: AssessOptions): Promise<Standing> {
     // And the document's own domain has to be the one whose key signed it,
     // or a shop nobody has heard of could be presented under a name everybody
     // has.
-    if (receipt.domain !== domain) {
+    if (receipt.coin.domain !== domain) {
       rejected.push({
         domain,
         reason: "domain_mismatch",
-        message: `that receipt says it is from ${receipt.domain}, and it was checked against ${domain}'s key`,
+        message: `that receipt says it is from ${receipt.coin.domain}, and it was checked against ${domain}'s key`,
       });
       continue;
     }
 
     // One settlement is one sale, however many copies of the receipt exist.
-    const fingerprint = `${domain}|${receipt.settlementTx}`;
+    const fingerprint = `${domain}|${receipt.transaction}`;
     if (seen.has(fingerprint)) {
       rejected.push({
         domain,
         reason: "duplicate",
-        message: `a second receipt for settlement ${short(receipt.settlementTx)} at ${domain}`,
+        message: `a second receipt for settlement ${short(receipt.transaction)} at ${domain}`,
       });
       continue;
     }
     seen.add(fingerprint);
 
-    if (disputed.has(receipt.settlementTx)) {
+    if (disputed.has(receipt.transaction)) {
       rejected.push({
         domain,
         reason: "disputed",
-        message: `settlement ${short(receipt.settlementTx)} at ${domain} is disputed`,
+        message: `settlement ${short(receipt.transaction)} at ${domain} is disputed`,
       });
       continue;
     }
@@ -158,7 +180,7 @@ export async function assess(options: AssessOptions): Promise<Standing> {
 
   const shops = await groupByShop(accepted, options.resolve, options.agent);
   const settled = totalByAsset(accepted.map(({ receipt }) => receipt));
-  const times = accepted.map(({ receipt }) => receipt.settledAt).sort();
+  const times = accepted.map(({ receipt }) => issued(receipt)).sort();
   const first = times[0] ?? null;
   const last = times.length === 0 ? null : (times[times.length - 1] ?? null);
 
@@ -189,11 +211,11 @@ export async function assess(options: AssessOptions): Promise<Standing> {
 }
 
 async function groupByShop(
-  accepted: readonly { receipt: Receipt; domain: string }[],
+  accepted: readonly { receipt: ReceiptPayload; domain: string }[],
   resolve: ResolveRelationship | undefined,
   agent: string,
 ): Promise<readonly ShopStanding[]> {
-  const byDomain = new Map<string, { receipt: Receipt; domain: string }[]>();
+  const byDomain = new Map<string, { receipt: ReceiptPayload; domain: string }[]>();
   for (const entry of accepted) {
     const held = byDomain.get(entry.domain);
     if (held === undefined) byDomain.set(entry.domain, [entry]);
@@ -203,8 +225,8 @@ async function groupByShop(
   const out: ShopStanding[] = [];
   for (const [domain, entries] of byDomain) {
     const receipts = entries.map(({ receipt }) => receipt);
-    const times = receipts.map((r) => r.settledAt).sort();
-    const shopAccount = receipts[0]?.shop ?? "";
+    const times = receipts.map(issued).sort();
+    const shopAccount = receipts[0]?.coin.shop ?? "";
 
     let relationship: ShopStanding["relationship"] = null;
     if (resolve !== undefined && shopAccount !== "") {
@@ -234,16 +256,16 @@ async function groupByShop(
 }
 
 /** Per asset, because adding EURR to CCD would be a lie with a number on it. */
-function totalByAsset(receipts: readonly Receipt[]): Readonly<Record<string, string>> {
+function totalByAsset(receipts: readonly ReceiptPayload[]): Readonly<Record<string, string>> {
   const totals = new Map<string, bigint>();
   for (const receipt of receipts) {
     let amount: bigint;
     try {
-      amount = BigInt(receipt.amount);
+      amount = BigInt(receipt.coin.amount);
     } catch {
       continue;
     }
-    totals.set(receipt.asset, (totals.get(receipt.asset) ?? 0n) + amount);
+    totals.set(receipt.coin.asset, (totals.get(receipt.coin.asset) ?? 0n) + amount);
   }
   return Object.fromEntries([...totals.entries()].sort().map(([k, v]) => [k, v.toString()]));
 }
@@ -361,7 +383,18 @@ const SIGNAL_WORDS: Readonly<Record<Signal, string>> = {
     "The contract shows no relationship for any of these shops — which can simply mean they were revoked.",
 };
 
-const AUTHENTICITY = new Set(["bad_signature", "wrong_key", "bad_digest", "not_canonical"]);
+const AUTHENTICITY = new Set(["bad_signature", "wrong_key", "not_canonical"]);
+
+/**
+ * When the receipt says it was issued, as an ISO string.
+ *
+ * Upstream carries `issuedAt` as unix seconds, and everything here compares
+ * and sorts times as ISO strings — which works because ISO-8601 in UTC sorts
+ * lexicographically. Converting once, here, keeps that property in one place.
+ */
+function issued(receipt: ReceiptPayload): string {
+  return new Date(receipt.issuedAt * 1000).toISOString();
+}
 
 function short(hash: string): string {
   return hash.length <= 12 ? hash : `${hash.slice(0, 8)}…`;

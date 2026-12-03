@@ -75,6 +75,7 @@ export function buildServer(options: BuildOptions) {
     signer,
     shop: shop.account,
     domain: shop.domain,
+    network: shop.network,
     store: new InMemoryStore(200),
   });
   const ephemeralKey = keyPath === undefined || keyPath.trim() === "";

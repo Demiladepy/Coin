@@ -6,9 +6,12 @@ import { WINE_SHOP_POLICY, domainHash, policyHash } from "@coin/policy";
 import {
   InMemoryStore,
   ReceiptBook,
+  claimedKid,
   generateReceiptKey,
+  resolveKid,
   signerFromPem,
   verifierFromJwk,
+  verifyOffer,
   verifyReceipt,
 } from "@coin/receipts";
 import { issueActionToken } from "@coin/shop";
@@ -253,6 +256,7 @@ describe("the receipt routes", () => {
       signer,
       shop: shop.account,
       domain: shop.domain,
+      network: shop.network,
       store: new InMemoryStore(10),
     });
     const app = createApp({
@@ -269,7 +273,7 @@ describe("the receipt routes", () => {
     const { app, receipts } = withReceipts(false);
     const response = await request(app).get("/coin/receipt-key").expect(200);
     expect(response.body.keyId).toBe(receipts.keyId);
-    expect(response.body.algorithm).toBe("ed25519");
+    expect(response.body.algorithm).toBe("EdDSA");
     expect(response.body.publicKey).toEqual(key.publicKeyJwk);
     expect(response.body.ephemeral).toBe(false);
     expect(JSON.stringify(response.body)).not.toContain("PRIVATE");
@@ -296,6 +300,7 @@ describe("the receipt routes", () => {
       relationshipId: 7n,
       agent: AGENT,
       owner: OWNER,
+      resource: `https://${shop.domain}/orders`,
       action: "pay",
       asset: "EURR",
       decimals: 2,
@@ -310,10 +315,10 @@ describe("the receipt routes", () => {
 
     const response = await request(app).get("/coin/receipts").expect(200);
     expect(response.body.count).toBe(1);
-    const result = verifyReceipt(verifier, response.body.receipts[0].signed);
+    const result = verifyReceipt(verifier, response.body.receipts[0].artifact);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.document.offerDigest).toBe(offer.digest);
+    expect(result.payload.coin.offerDigest).toBe(offer.digest);
   });
 
   it("filters by agent, so one agent's history is not another's", async () => {
@@ -331,6 +336,7 @@ describe("the receipt routes", () => {
         relationshipId: 7n,
         agent,
         owner: OWNER,
+        resource: `https://${shop.domain}/orders`,
         action: "pay",
         asset: "EURR",
         decimals: 2,
@@ -347,13 +353,51 @@ describe("the receipt routes", () => {
     expect(all.body.count).toBe(2);
     const mine = await request(app).get(`/coin/receipts?agent=${AGENT}`).expect(200);
     expect(mine.body.count).toBe(1);
-    expect(mine.body.receipts[0].receipt.agent).toBe(AGENT);
+    expect(mine.body.receipts[0].payload.payer).toBe(AGENT);
   });
 
-  it("serves neither route when the shop signs nothing", async () => {
+  it("serves a did:web document a stranger can resolve the key from", async () => {
+    // The reason this path and not a Coin-specific one: upstream's extension
+    // names did:web as a signer-authorization mechanism, and did:web resolves
+    // here. A verifier that has never heard of Coin can check these receipts.
+    const { app, receipts } = withReceipts(false);
+    const response = await request(app).get("/.well-known/did.json").expect(200);
+
+    expect(response.body.id).toBe(`did:web:${shop.domain}`);
+    const kid = `did:web:${shop.domain}#coin-receipts-${receipts.keyId}`;
+    expect(response.body.assertionMethod).toEqual([kid]);
+    expect(resolveKid(response.body, kid, shop.domain)).toEqual(receipts.publicKey.jwk);
+    expect(JSON.stringify(response.body)).not.toContain("PRIVATE");
+  });
+
+  it("names the same key in the document and in the receipts it signs", async () => {
+    const { app, receipts } = withReceipts(false);
+    const document = (await request(app).get("/.well-known/did.json").expect(200)).body;
+    const offer = receipts.offer({
+      resource: `https://${shop.domain}/orders`,
+      asset: "EURR",
+      decimals: 2,
+      amount: 1_800n,
+      description: "Rioja Reserva 2021",
+    });
+
+    const claimed = claimedKid(offer.artifact.signature);
+    expect(claimed).not.toBeNull();
+    if (claimed === null) return;
+    // Resolved out of the served document, then used to verify. This is the
+    // whole chain a third party walks, with no Coin-specific knowledge beyond
+    // which domain to ask.
+    const jwk = resolveKid(document, claimed.kid, claimed.domain);
+    expect(jwk).not.toBeNull();
+    if (jwk === null) return;
+    expect(verifyOffer(verifierFromJwk(jwk), offer.artifact).ok).toBe(true);
+  });
+
+  it("serves no receipt route when the shop signs nothing", async () => {
     const app = createApp({ shop, deps: deps(), secret: SECRET });
     await request(app).get("/coin/receipt-key").expect(404);
     await request(app).get("/coin/receipts").expect(404);
+    await request(app).get("/.well-known/did.json").expect(404);
   });
 });
 
@@ -366,12 +410,14 @@ describe("the standing route", () => {
       signer: signerFromPem(mine.privateKeyPem),
       shop: shop.account,
       domain: shop.domain,
+      network: shop.network,
       store: new InMemoryStore(10),
     });
     const theirs = new ReceiptBook({
       signer: signerFromPem(other.privateKeyPem),
       shop: "panaderia-account",
       domain: "panaderia.example",
+      network: shop.network,
       store: new InMemoryStore(10),
     });
     const app = createApp({
@@ -397,6 +443,7 @@ describe("the standing route", () => {
       relationshipId: 7n,
       agent: AGENT,
       owner: OWNER,
+      resource: `https://${shop.domain}/orders`,
       action: "pay",
       asset: "EURR",
       decimals: 2,
@@ -407,7 +454,7 @@ describe("the standing route", () => {
       policyHash: "b".repeat(64),
       settlementTx: tx,
       recordTx: null,
-      settledAt: at,
+      issuedAt: at,
     });
   }
 
@@ -432,8 +479,8 @@ describe("the standing route", () => {
       .send({
         agent: AGENT,
         receipts: [
-          { signed: a.signed, domain: shop.domain },
-          { signed: b.signed, domain: shop.domain },
+          { artifact: a.artifact, domain: shop.domain },
+          { artifact: b.artifact, domain: shop.domain },
         ],
       })
       .expect(200);
@@ -452,8 +499,8 @@ describe("the standing route", () => {
       .send({
         agent: AGENT,
         receipts: [
-          { signed: a.signed, domain: shop.domain },
-          { signed: b.signed, domain: "panaderia.example" },
+          { artifact: a.artifact, domain: shop.domain },
+          { artifact: b.artifact, domain: "panaderia.example" },
         ],
       })
       .expect(200);
@@ -468,13 +515,14 @@ describe("the standing route", () => {
       signer: signerFromPem(generateReceiptKey().privateKeyPem),
       shop: "stranger-account",
       domain: "stranger.example",
+      network: shop.network,
       store: new InMemoryStore(10),
     });
     const { app } = build();
     const a = receiptFrom(stranger, new Date("2026-12-01T09:00:00Z"), "tx-9");
     const response = await request(app)
       .post("/coin/standing")
-      .send({ agent: AGENT, receipts: [{ signed: a.signed, domain: "stranger.example" }] })
+      .send({ agent: AGENT, receipts: [{ artifact: a.artifact, domain: "stranger.example" }] })
       .expect(200);
 
     expect(response.body.verified).toBe(0);

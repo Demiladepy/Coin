@@ -1,18 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
+  type Artifact,
   CanonicalError,
   InMemoryStore,
   MAX_OFFER_SECONDS,
-  type Offer,
   ReceiptBook,
-  type Signed,
   b64url,
   canonicalize,
-  digest as digestOf,
+  claimedKid,
+  didWebDocument,
+  didWebKid,
   generateReceiptKey,
   keyIdOf,
+  readKid,
   receiptAnswersOffer,
-  signOffer,
+  resolveKid,
   signerFromPem,
   utf8,
   verifierFromJwk,
@@ -23,6 +25,9 @@ import {
 const SHOP = "2y57FyMyqAfY7X1SuSWJ5VMt1Z3ZgxbKt9w5mGoTwqA7YcpbXr";
 const AGENT = "2xdTv8awN1BjgYEw8W1BVXVtiEwG2b29U8KoZQqJrDuEqddseE";
 const OWNER = "2xBpaHottqhwFZURMZW4uZduQvpxNDSy46iXMYs9kceNGaPpZX";
+const DOMAIN = "vinoteca.example";
+const NETWORK = "ccd:4221332d34e1694168c2a0c0b3fd0f27";
+const RESOURCE = "https://vinoteca.example/orders";
 const NOW = new Date("2026-12-03T12:00:00.000Z");
 
 const key = generateReceiptKey();
@@ -35,7 +40,8 @@ function book(overrides: Partial<ConstructorParameters<typeof ReceiptBook>[0]> =
   return new ReceiptBook({
     signer,
     shop: SHOP,
-    domain: "vinoteca.example",
+    domain: DOMAIN,
+    network: NETWORK,
     store: new InMemoryStore(),
     now: () => NOW,
     nonce: () => `nonce-${(counter += 1)}`,
@@ -45,12 +51,57 @@ function book(overrides: Partial<ConstructorParameters<typeof ReceiptBook>[0]> =
 
 function draftOffer() {
   return {
-    resource: "https://vinoteca.example/orders",
+    resource: RESOURCE,
     asset: "CCD",
     decimals: 6,
     amount: 18_000_000n,
     description: "Two bottles, Carignan 2021",
   };
+}
+
+function receiptDraft(offerDigest: string | null) {
+  return {
+    offerDigest,
+    relationshipId: 7n,
+    agent: AGENT,
+    owner: OWNER,
+    resource: RESOURCE,
+    action: "pay",
+    asset: "CCD",
+    decimals: 6,
+    amount: 18_000_000n,
+    remaining: 42_000_000n,
+    cap: 60_000_000n,
+    periodEnd: new Date("2026-12-31T00:00:00.000Z"),
+    policyHash: "b".repeat(64),
+    settlementTx: "a".repeat(64),
+    recordTx: "c".repeat(64),
+  };
+}
+
+/** The three parts of a compact JWS, so a test can corrupt exactly one. */
+function parts(artifact: Artifact): [string, string, string] {
+  return artifact.signature.split(".") as [string, string, string];
+}
+
+function reassemble(artifact: Artifact, next: { header?: unknown; payload?: unknown }): Artifact {
+  const [header, payload, signature] = parts(artifact);
+  const encode = (value: unknown) => b64url(utf8(JSON.stringify(value)));
+  return {
+    format: "jws",
+    signature: [
+      next.header === undefined ? header : encode(next.header),
+      next.payload === undefined ? payload : encode(next.payload),
+      signature,
+    ].join("."),
+  };
+}
+
+function decoded(artifact: Artifact, index: 0 | 1): Record<string, unknown> {
+  return JSON.parse(Buffer.from(parts(artifact)[index], "base64url").toString("utf8")) as Record<
+    string,
+    unknown
+  >;
 }
 
 describe("canonicalize", () => {
@@ -102,9 +153,9 @@ describe("keys", () => {
   });
 
   it("refuses a public key of the wrong length", () => {
-    expect(() => verifierFromJwk({ kty: "OKP", crv: "Ed25519", x: b64url(new Uint8Array(16)) })).toThrow(
-      /32 bytes/,
-    );
+    expect(() =>
+      verifierFromJwk({ kty: "OKP", crv: "Ed25519", x: b64url(new Uint8Array(16)) }),
+    ).toThrow(/32 bytes/);
   });
 
   it("returns false rather than throwing on a signature of the wrong length", () => {
@@ -112,37 +163,110 @@ describe("keys", () => {
   });
 });
 
+describe("the did:web key id", () => {
+  it("names the domain and the key, and encodes a port", () => {
+    expect(didWebKid(DOMAIN, signer.keyId)).toBe(
+      `did:web:${DOMAIN}#coin-receipts-${signer.keyId}`,
+    );
+    expect(readKid(didWebKid("localhost:4021", signer.keyId))).toEqual({
+      domain: "localhost:4021",
+      keyId: signer.keyId,
+    });
+  });
+
+  it("refuses a domain that is not one", () => {
+    expect(() => didWebKid("vinoteca.example/../evil", signer.keyId)).toThrow(/not a domain/);
+  });
+
+  it("reads nothing out of a kid it cannot resolve", () => {
+    expect(readKid("did:key:z6Mk")).toBeNull();
+    expect(readKid(`did:web:${DOMAIN}#key-1`)).toBeNull();
+    // Path segments address a document somewhere other than the well-known
+    // path, which this reader does not fetch from.
+    expect(readKid(`did:web:${DOMAIN}:keys#coin-receipts-${signer.keyId}`)).toBeNull();
+    expect(readKid(42)).toBeNull();
+  });
+
+  it("is readable off a signed document without verifying it", () => {
+    const { artifact } = book().offer(draftOffer());
+    expect(claimedKid(artifact.signature)).toEqual({
+      kid: didWebKid(DOMAIN, signer.keyId),
+      domain: DOMAIN,
+      keyId: signer.keyId,
+    });
+  });
+});
+
+describe("the did:web document", () => {
+  const document = didWebDocument(DOMAIN, key.publicKeyJwk);
+  const kid = didWebKid(DOMAIN, signer.keyId);
+
+  it("resolves the key the shop's receipts name", () => {
+    expect(resolveKid(document, kid, DOMAIN)).toEqual(key.publicKeyJwk);
+  });
+
+  it("authorizes the key for making statements, not for signing in", () => {
+    expect(document.assertionMethod).toEqual([kid]);
+    expect(document).not.toHaveProperty("authentication");
+  });
+
+  it("does not authorize anything when read as another domain's", () => {
+    // A document copied wholesale from one shop and served at another must not
+    // authorize anything: `id` is inside it and it names the first shop.
+    expect(resolveKid(document, kid, "panaderia.example")).toBeNull();
+  });
+
+  it("refuses a document whose fragment does not match the key it publishes", () => {
+    const other = generateReceiptKey();
+    const lying = {
+      ...document,
+      verificationMethod: [
+        { ...document.verificationMethod[0], publicKeyJwk: other.publicKeyJwk },
+      ],
+    };
+    expect(resolveKid(lying, kid, DOMAIN)).toBeNull();
+  });
+
+  it("refuses a key that is published but not listed as an assertion method", () => {
+    expect(resolveKid({ ...document, assertionMethod: [] }, kid, DOMAIN)).toBeNull();
+  });
+
+  it("refuses junk", () => {
+    expect(resolveKid(null, kid, DOMAIN)).toBeNull();
+    expect(resolveKid({ id: `did:web:${DOMAIN}` }, kid, DOMAIN)).toBeNull();
+  });
+});
+
 describe("offers", () => {
   it("round-trips", () => {
-    const { signed, offer } = book().offer(draftOffer());
-    const result = verifyOffer(verifier, signed, NOW);
+    const { artifact, payload, digest } = book().offer(draftOffer());
+    const result = verifyOffer(verifier, artifact, NOW);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.document).toEqual(offer);
-    expect(result.digest).toBe(signed.digest);
+    expect(result.payload).toEqual(payload);
+    expect(result.digest).toBe(digest);
   });
 
   it("caps how long an offer is good for", () => {
-    const { offer } = book().offer({ ...draftOffer(), validForSeconds: 60 * 60 * 24 });
-    const seconds = (new Date(offer.expiresAt).getTime() - new Date(offer.issuedAt).getTime()) / 1000;
+    const { payload } = book().offer({ ...draftOffer(), validForSeconds: 60 * 60 * 24 });
+    const seconds = payload.validUntil - Math.floor(NOW.getTime() / 1000);
     expect(seconds).toBe(MAX_OFFER_SECONDS);
   });
 
   it("refuses an expired offer at the moment it expires, not after", () => {
-    const { signed, offer } = book().offer({ ...draftOffer(), validForSeconds: 300 });
-    const expiry = new Date(offer.expiresAt);
-    expect(verifyOffer(verifier, signed, new Date(expiry.getTime() - 1)).ok).toBe(true);
-    const late = verifyOffer(verifier, signed, expiry);
+    const { artifact, payload } = book().offer({ ...draftOffer(), validForSeconds: 300 });
+    const expiry = new Date(payload.validUntil * 1000);
+    expect(verifyOffer(verifier, artifact, new Date(expiry.getTime() - 1)).ok).toBe(true);
+    const late = verifyOffer(verifier, artifact, expiry);
     expect(late.ok).toBe(false);
     if (late.ok) return;
     expect(late.failure).toBe("expired");
   });
 
   it("refuses a tampered amount", () => {
-    const { signed, offer } = book().offer(draftOffer());
-    const forged: Offer = { ...offer, amount: "1" };
-    const tampered: Signed = { ...signed, payload: b64url(utf8(canonicalize(forged as never))) };
-    const result = verifyOffer(verifier, tampered, NOW);
+    const { artifact } = book().offer(draftOffer());
+    const forged = reassemble(artifact, { payload: { ...decoded(artifact, 1), amount: "1" } });
+    const result = verifyOffer(verifier, forged, NOW);
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.failure).toBe("bad_signature");
@@ -150,47 +274,41 @@ describe("offers", () => {
 
   it("refuses a signature from another shop's key", () => {
     const other = signerFromPem(generateReceiptKey().privateKeyPem);
-    const { offer } = book().offer(draftOffer());
-    const signed = signOffer(other, offer);
-    const result = verifyOffer(verifier, signed, NOW);
+    const { artifact } = book({ signer: other }).offer(draftOffer());
+    const result = verifyOffer(verifier, artifact, NOW);
     expect(result.ok).toBe(false);
     if (result.ok) return;
-    // Caught by the key id before any crypto runs, which is the cheap check.
+    // Caught by the key id in the header before any crypto runs.
     expect(result.failure).toBe("wrong_key");
   });
 
   it("refuses a signature that does not match, even under the right key id", () => {
-    const { signed } = book().offer(draftOffer());
-    const broken: Signed = { ...signed, signature: b64url(new Uint8Array(64)) };
+    const { artifact } = book().offer(draftOffer());
+    const [header, payload] = parts(artifact);
+    const broken: Artifact = {
+      format: "jws",
+      signature: `${header}.${payload}.${b64url(new Uint8Array(64))}`,
+    };
     const result = verifyOffer(verifier, broken, NOW);
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.failure).toBe("bad_signature");
   });
 
-  it("refuses a stated digest that is not the payload's digest", () => {
-    const { signed } = book().offer(draftOffer());
-    const result = verifyOffer(verifier, { ...signed, digest: "0".repeat(64) }, NOW);
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.failure).toBe("bad_digest");
-  });
-
   it("refuses a payload that is signed but not canonical", () => {
     // Signed properly, over non-canonical bytes: keys out of order. Without
     // this check the same document would have two digests, and a digest would
-    // stop being a name.
-    const { offer } = book().offer(draftOffer());
-    const shuffled = `{"kind":"offer","v":1,${canonicalize(offer as never).slice(1)}`;
+    // stop being a name — which is all `offerDigest` is.
+    const { artifact, payload } = book().offer(draftOffer());
+    const shuffled = `{"version":1,${canonicalize(payload as never).slice(1)}`;
+    const [header] = parts(artifact);
     const bytes = utf8(shuffled);
-    const signed: Signed = {
-      algorithm: "ed25519",
-      keyId: signer.keyId,
-      payload: b64url(bytes),
-      signature: b64url(signer.sign(bytes)),
-      digest: digestOf(bytes),
+    const signingInput = utf8(`${header}.${b64url(bytes)}`);
+    const resigned: Artifact = {
+      format: "jws",
+      signature: `${header}.${b64url(bytes)}.${b64url(signer.sign(signingInput))}`,
     };
-    const result = verifyOffer(verifier, signed, NOW);
+    const result = verifyOffer(verifier, resigned, NOW);
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(["not_canonical", "malformed"]).toContain(result.failure);
@@ -199,83 +317,94 @@ describe("offers", () => {
   it("refuses a receipt presented as an offer", () => {
     const made = book();
     const { digest } = made.offer(draftOffer());
-    const { signed } = made.receipt(receiptDraft(digest));
-    const result = verifyOffer(verifier, signed, NOW);
+    const { artifact } = made.receipt(receiptDraft(digest));
+    const result = verifyOffer(verifier, artifact, NOW);
     expect(result.ok).toBe(false);
     if (result.ok) return;
+    // `typ` is inside the protected header, so this is a rejection on signed
+    // data rather than on a guess from the field names.
     expect(result.failure).toBe("wrong_kind");
   });
 
   it("refuses a payload that is not base64url", () => {
-    const { signed } = book().offer(draftOffer());
-    const result = verifyOffer(verifier, { ...signed, payload: "not base64!" }, NOW);
+    const { artifact } = book().offer(draftOffer());
+    const [header, , signature] = parts(artifact);
+    const result = verifyOffer(
+      verifier,
+      { format: "jws", signature: `${header}.not base64!.${signature}` },
+      NOW,
+    );
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.failure).toBe("bad_encoding");
   });
 
   it("refuses a different algorithm", () => {
-    const { signed } = book().offer(draftOffer());
-    const result = verifyOffer(verifier, { ...signed, algorithm: "hs256" as never }, NOW);
+    const { artifact } = book().offer(draftOffer());
+    const forged = reassemble(artifact, { header: { ...decoded(artifact, 0), alg: "HS256" } });
+    const result = verifyOffer(verifier, forged, NOW);
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.failure).toBe("wrong_algorithm");
   });
-});
 
-function receiptDraft(offerDigest: string) {
-  return {
-    offerDigest,
-    relationshipId: 7n,
-    agent: AGENT,
-    owner: OWNER,
-    action: "pay",
-    asset: "CCD",
-    decimals: 6,
-    amount: 18_000_000n,
-    remaining: 42_000_000n,
-    cap: 60_000_000n,
-    periodEnd: new Date("2026-12-31T00:00:00.000Z"),
-    policyHash: "b".repeat(64),
-    settlementTx: "a".repeat(64),
-    recordTx: "c".repeat(64),
-  };
-}
+  it("refuses a format it does not verify", () => {
+    const { artifact } = book().offer(draftOffer());
+    const result = verifyOffer(verifier, { ...artifact, format: "eip712" }, NOW);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.failure).toBe("wrong_format");
+  });
+
+  it("carries acceptIndex outside the signature, where upstream puts it", () => {
+    const { artifact, payload } = book().offer({ ...draftOffer(), acceptIndex: 2 });
+    expect(artifact.acceptIndex).toBe(2);
+    // Not in the signed payload: upstream is explicit that it is a hint and
+    // MUST NOT be relied on for binding.
+    expect(canonicalize(payload as never)).not.toContain("acceptIndex");
+    expect(verifyOffer(verifier, { ...artifact, acceptIndex: 99 }, NOW).ok).toBe(true);
+  });
+});
 
 describe("receipts", () => {
   it("round-trips and answers its offer", () => {
     const made = book();
-    const { digest, offer } = made.offer(draftOffer());
-    const { signed, receipt } = made.receipt(receiptDraft(digest));
+    const { digest, payload: offer } = made.offer(draftOffer());
+    const { artifact, payload } = made.receipt(receiptDraft(digest));
 
-    const result = verifyReceipt(verifier, signed);
+    const result = verifyReceipt(verifier, artifact);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.document).toEqual(receipt);
-    expect(receiptAnswersOffer(result.document, offer, digest)).toEqual({ ok: true });
+    expect(result.payload).toEqual(payload);
+    expect(receiptAnswersOffer(result.payload, offer, digest)).toEqual({ ok: true });
   });
 
   it("does not expire, because what it records does not stop having happened", () => {
     const made = book();
     const { digest } = made.offer(draftOffer());
-    const { signed } = made.receipt(receiptDraft(digest));
+    const { artifact } = made.receipt(receiptDraft(digest));
     // Years later.
-    expect(verifyReceipt(verifier, signed).ok).toBe(true);
+    expect(verifyReceipt(verifier, artifact).ok).toBe(true);
   });
 
   it("records an unwritten record_spend as null rather than pretending", () => {
     const made = book();
     const { digest } = made.offer(draftOffer());
-    const { receipt, signed } = made.receipt({ ...receiptDraft(digest), recordTx: null });
-    expect(receipt.recordTx).toBeNull();
-    expect(verifyReceipt(verifier, signed).ok).toBe(true);
+    const { payload, artifact } = made.receipt({ ...receiptDraft(digest), recordTx: null });
+    expect(payload.coin.recordTx).toBeNull();
+    expect(verifyReceipt(verifier, artifact).ok).toBe(true);
+  });
+
+  it("says so when a sale answered no signed offer", () => {
+    const { payload } = book().receipt(receiptDraft(null));
+    expect(payload.coin.offerDigest).toBeNull();
   });
 
   it("catches a receipt that names the right offer but disagrees with it", () => {
     const made = book();
-    const { digest, offer } = made.offer(draftOffer());
-    const { receipt } = made.receipt({ ...receiptDraft(digest), amount: 1n });
-    const answer = receiptAnswersOffer(receipt, offer, digest);
+    const { digest, payload: offer } = made.offer(draftOffer());
+    const { payload } = made.receipt({ ...receiptDraft(digest), amount: 1n });
+    const answer = receiptAnswersOffer(payload, offer, digest);
     expect(answer.ok).toBe(false);
     if (answer.ok) return;
     expect(answer.message).toContain("amount");
@@ -285,8 +414,8 @@ describe("receipts", () => {
     const made = book();
     const first = made.offer(draftOffer());
     const second = made.offer({ ...draftOffer(), description: "One bottle" });
-    const { receipt } = made.receipt(receiptDraft(first.digest));
-    const answer = receiptAnswersOffer(receipt, second.offer, second.digest);
+    const { payload } = made.receipt(receiptDraft(first.digest));
+    const answer = receiptAnswersOffer(payload, second.payload, second.digest);
     expect(answer.ok).toBe(false);
     if (answer.ok) return;
     expect(answer.message).toContain("different offer");
@@ -299,6 +428,21 @@ describe("receipts", () => {
     expect(made.knownOffer("f".repeat(64))).toBe(false);
   });
 
+  it("finds the offer a sale answers, in its own book", () => {
+    const made = book();
+    const { digest } = made.offer(draftOffer());
+    const found = made.offerFor({
+      resource: RESOURCE,
+      asset: "CCD",
+      amount: "18000000",
+      action: "pay",
+    });
+    expect(found?.digest).toBe(digest);
+    expect(
+      made.offerFor({ resource: RESOURCE, asset: "CCD", amount: "1", action: "pay" }),
+    ).toBeNull();
+  });
+
   it("keeps a history, newest first, filterable by agent", () => {
     const made = book();
     const a = made.offer(draftOffer());
@@ -307,7 +451,7 @@ describe("receipts", () => {
     made.receipt({ ...receiptDraft(b.digest), agent: OWNER });
 
     expect(made.history()).toHaveLength(2);
-    expect(made.history()[0]?.receipt.agent).toBe(OWNER);
+    expect(made.history()[0]?.payload.payer).toBe(OWNER);
     expect(made.history({ agent: AGENT })).toHaveLength(1);
     expect(made.history({ relationshipId: "7" })).toHaveLength(2);
   });
@@ -335,6 +479,6 @@ describe("InMemoryStore", () => {
     }
     const kept = made.history();
     expect(kept).toHaveLength(2);
-    expect(kept[0]?.receipt.amount).toBe("4");
+    expect(kept[0]?.payload.coin.amount).toBe("4");
   });
 });

@@ -2,6 +2,7 @@ import express, { type Express, type Request, type Response } from "express";
 import type { CoinAuthorityDeps, RelationshipStatus } from "@coin/authority";
 import { formatAmount } from "@coin/authority";
 import { ACTIONS } from "@coin/policy";
+import { DID_PATH, didWebDocument, didWebKid } from "@coin/receipts";
 import type { PublicKeyJwk, ReceiptBook } from "@coin/receipts";
 import { PinnedKeyDirectory, assess } from "@coin/reputation";
 import { DecisionLog, coinGuard, type MinimalRequest, type MinimalResponse } from "@coin/shop";
@@ -115,19 +116,38 @@ export function createApp(config: WineShopConfig): Express {
     const book = config.receipts;
 
     /**
-     * The public key, so anybody can check a receipt this shop signed.
+     * The DID document, so anybody can check a receipt this shop signed.
      *
-     * This is the whole trust story for receipts: the shop publishes a key at
-     * its own domain, and a receipt names the key that signed it. No registry,
-     * no central collector of anyone's purchase history.
+     * This is the whole trust story for receipts, and it is the one the
+     * upstream extension points at. A receipt's JWS header names a key as
+     * `did:web:<domain>#coin-receipts-<keyId>`; `did:web` resolves to this
+     * path at this domain; the document says which key the domain authorizes
+     * to make statements. No registry, nobody to ask, and no central collector
+     * of anyone's purchase history.
+     *
+     * Served at the well-known path precisely so that a verifier which has
+     * never heard of Coin — upstream's own `extractPublicKeyFromKid`, for one
+     * — can resolve it without being told how.
+     */
+    app.get(DID_PATH, (_req, res) => {
+      res.json(didWebDocument(config.shop.domain, book.publicKey.jwk));
+    });
+
+    /**
+     * The same key, with the part a person needs said in words.
+     *
+     * Not a second source of truth: the document above is. This exists because
+     * an ephemeral key is the single most confusing thing about the demo, and
+     * a judge should not have to guess why a receipt from five minutes ago
+     * stopped verifying.
      */
     app.get("/coin/receipt-key", (_req, res) => {
       res.json({
         keyId: book.keyId,
-        algorithm: "ed25519",
+        kid: didWebKid(config.shop.domain, book.keyId),
+        algorithm: "EdDSA",
+        did: DID_PATH,
         publicKey: book.publicKey.jwk,
-        // Said plainly, because a judge should not have to guess why a receipt
-        // from five minutes ago stopped verifying.
         ephemeral: config.ephemeralReceiptKey === true,
         note:
           config.ephemeralReceiptKey === true
@@ -152,8 +172,12 @@ export function createApp(config: WineShopConfig): Express {
       });
       res.json({
         keyId: book.keyId,
+        kid: didWebKid(config.shop.domain, book.keyId),
         count: found.length,
-        receipts: found.map(({ receipt, signed }) => ({ receipt, signed })),
+        // `payload` and `artifact` rather than a reshaping of our own: these
+        // are the names the upstream extension uses, and a client that already
+        // speaks `offer-receipt` should not have to learn a second spelling.
+        receipts: found.map(({ payload, artifact }) => ({ payload, artifact })),
       });
     });
 
@@ -182,10 +206,16 @@ export function createApp(config: WineShopConfig): Express {
       // this only keeps the wrong shape from getting that far.
       const shaped = presented.flatMap((entry: unknown) => {
         if (typeof entry !== "object" || entry === null) return [];
-        const candidate = entry as { signed?: unknown; domain?: unknown };
-        if (typeof candidate.domain !== "string" || typeof candidate.signed !== "object") return [];
-        if (candidate.signed === null) return [];
-        return [{ signed: candidate.signed as never, domain: candidate.domain }];
+        const candidate = entry as { artifact?: unknown; domain?: unknown };
+        if (typeof candidate.artifact !== "object" || candidate.artifact === null) return [];
+        // `domain` is optional: the artifact names its own key, so an agent
+        // that just forwards what it was handed is presenting enough.
+        return [
+          {
+            artifact: candidate.artifact as never,
+            ...(typeof candidate.domain === "string" ? { domain: candidate.domain } : {}),
+          },
+        ];
       });
 
       const standing = await assess({

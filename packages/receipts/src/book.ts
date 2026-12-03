@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import type { Offer, Receipt, Signed } from "./documents.js";
-import { signOffer, signReceipt } from "./documents.js";
+import type { Artifact, OfferPayload, ReceiptPayload } from "./documents.js";
+import { PAYLOAD_VERSION, signOffer, signReceipt } from "./documents.js";
 import type { ReceiptSigner } from "./keys.js";
 
 /**
@@ -17,9 +17,19 @@ import type { ReceiptSigner } from "./keys.js";
  * shop. `ReceiptStore` is the seam.
  */
 
+export interface HeldOffer {
+  readonly payload: OfferPayload;
+  readonly artifact: Artifact;
+}
+
+export interface HeldReceipt {
+  readonly payload: ReceiptPayload;
+  readonly artifact: Artifact;
+}
+
 export interface ReceiptStore {
-  rememberOffer(digest: string, offer: Offer, signed: Signed): void;
-  offer(digest: string): { readonly offer: Offer; readonly signed: Signed } | null;
+  rememberOffer(digest: string, held: HeldOffer): void;
+  offer(digest: string): HeldOffer | null;
   /**
    * The offer this sale answers, found by what the sale and the offer have in
    * common.
@@ -38,18 +48,18 @@ export interface ReceiptStore {
       readonly action: string;
     },
     now: Date,
-  ): { readonly offer: Offer; readonly signed: Signed; readonly digest: string } | null;
-  rememberReceipt(receipt: Receipt, signed: Signed): void;
+  ): (HeldOffer & { readonly digest: string }) | null;
+  rememberReceipt(held: HeldReceipt): void;
   /** Newest first. */
-  receipts(filter?: { readonly agent?: string; readonly relationshipId?: string }): readonly {
-    readonly receipt: Receipt;
-    readonly signed: Signed;
-  }[];
+  receipts(filter?: {
+    readonly agent?: string;
+    readonly relationshipId?: string;
+  }): readonly HeldReceipt[];
 }
 
 export class InMemoryStore implements ReceiptStore {
-  private readonly offers = new Map<string, { offer: Offer; signed: Signed }>();
-  private readonly kept: { receipt: Receipt; signed: Signed }[] = [];
+  private readonly offers = new Map<string, HeldOffer>();
+  private readonly kept: HeldReceipt[] = [];
 
   constructor(private readonly limit = 500) {
     if (!Number.isInteger(limit) || limit <= 0) {
@@ -57,8 +67,8 @@ export class InMemoryStore implements ReceiptStore {
     }
   }
 
-  rememberOffer(digest: string, offer: Offer, signed: Signed): void {
-    this.offers.set(digest, { offer, signed });
+  rememberOffer(digest: string, held: HeldOffer): void {
+    this.offers.set(digest, held);
     // Offers are short-lived; keep the map from growing without bound in a
     // long-running demo.
     if (this.offers.size > this.limit * 2) {
@@ -67,51 +77,50 @@ export class InMemoryStore implements ReceiptStore {
     }
   }
 
-  offer(digest: string): { readonly offer: Offer; readonly signed: Signed } | null {
+  offer(digest: string): HeldOffer | null {
     return this.offers.get(digest) ?? null;
   }
 
   findOffer(
     match: { resource: string; asset: string; amount: string; action: string },
     now: Date,
-  ): { readonly offer: Offer; readonly signed: Signed; readonly digest: string } | null {
-    let best: { offer: Offer; signed: Signed; digest: string } | null = null;
+  ): (HeldOffer & { readonly digest: string }) | null {
+    let best: (HeldOffer & { digest: string }) | null = null;
     for (const [digest, held] of this.offers) {
-      const { offer } = held;
+      const { payload } = held;
       if (
-        offer.resource !== match.resource ||
-        offer.asset !== match.asset ||
-        offer.amount !== match.amount ||
-        offer.action !== match.action
+        payload.resourceUrl !== match.resource ||
+        payload.asset !== match.asset ||
+        payload.amount !== match.amount ||
+        payload.coin.action !== match.action
       ) {
         continue;
       }
-      if (new Date(offer.expiresAt).getTime() <= now.getTime()) continue;
-      if (best === null || offer.issuedAt > best.offer.issuedAt) {
-        best = { offer, signed: held.signed, digest };
+      if (payload.validUntil * 1000 <= now.getTime()) continue;
+      if (best === null || payload.coin.issuedAt > best.payload.coin.issuedAt) {
+        best = { ...held, digest };
       }
     }
     return best;
   }
 
-  rememberReceipt(receipt: Receipt, signed: Signed): void {
-    this.kept.unshift({ receipt, signed });
+  rememberReceipt(held: HeldReceipt): void {
+    this.kept.unshift(held);
     if (this.kept.length > this.limit) this.kept.length = this.limit;
   }
 
-  receipts(filter: { agent?: string; relationshipId?: string } = {}): readonly {
-    receipt: Receipt;
-    signed: Signed;
-  }[] {
+  receipts(filter: { agent?: string; relationshipId?: string } = {}): readonly HeldReceipt[] {
     return this.kept.filter(
-      ({ receipt }) =>
-        (filter.agent === undefined || receipt.agent === filter.agent) &&
-        (filter.relationshipId === undefined || receipt.relationshipId === filter.relationshipId),
+      ({ payload }) =>
+        (filter.agent === undefined || payload.payer === filter.agent) &&
+        (filter.relationshipId === undefined ||
+          payload.coin.relationshipId === filter.relationshipId),
     );
   }
 }
 
 export interface OfferDraft {
+  /** The paid resource, as a URL. Upstream's `resourceUrl`. */
   readonly resource: string;
   readonly action?: string;
   readonly asset: string;
@@ -120,6 +129,8 @@ export interface OfferDraft {
   readonly description: string;
   /** Seconds. Defaults to five minutes, and is capped at an hour. */
   readonly validForSeconds?: number;
+  /** Which `accepts[]` entry this offer is for. Unsigned, per upstream §4.1.1. */
+  readonly acceptIndex?: number;
 }
 
 export interface ReceiptDraft {
@@ -127,6 +138,7 @@ export interface ReceiptDraft {
   readonly relationshipId: bigint;
   readonly agent: string;
   readonly owner: string;
+  readonly resource: string;
   readonly action: string;
   readonly asset: string;
   readonly decimals: number;
@@ -138,14 +150,15 @@ export interface ReceiptDraft {
   readonly settlementTx: string;
   readonly recordTx: string | null;
   /**
-   * When the sale settled. Defaults to now.
+   * When the receipt was issued. Defaults to now.
    *
-   * The shop's own clock either way — it is signing the document, so it could
-   * write any time it liked. Explicit here because a settlement and the
-   * receipt for it are not always the same instant, and a receipt that claims
-   * they were is a small lie nobody needs.
+   * Upstream's `issuedAt`, and it is the receipt's own time rather than the
+   * settlement's. The shop does not observe the settlement instant precisely
+   * — the chain does — so a receipt that claimed to be that instant would be
+   * asserting something it does not know. The settlement is named by
+   * `transaction`, and anybody who wants its time can ask the chain.
    */
-  readonly settledAt?: Date;
+  readonly issuedAt?: Date;
 }
 
 /** An offer must not outlive the 402 that carried it by much. */
@@ -155,6 +168,10 @@ export interface BookConfig {
   readonly signer: ReceiptSigner;
   readonly shop: string;
   readonly domain: string;
+  /** The payment network, as x402 names it. Signed into every document. */
+  readonly network: string;
+  /** Defaults to `"exact"`, the only scheme Coin implements. */
+  readonly scheme?: string;
   readonly store?: ReceiptStore;
   now?: () => Date;
   /** For tests. Production uses `randomUUID`. */
@@ -172,32 +189,48 @@ export class ReceiptBook {
     return this.config.signer.keyId;
   }
 
+  get domain(): string {
+    return this.config.domain;
+  }
+
   /** What a shop serves so anyone can check its receipts. */
   get publicKey(): { readonly keyId: string; readonly jwk: ReceiptSigner["publicKeyJwk"] } {
     return { keyId: this.config.signer.keyId, jwk: this.config.signer.publicKeyJwk };
   }
 
-  offer(draft: OfferDraft): { readonly offer: Offer; readonly signed: Signed; readonly digest: string } {
+  offer(draft: OfferDraft): HeldOffer & { readonly digest: string } {
     const now = this.config.now?.() ?? new Date();
-    const seconds = Math.min(MAX_OFFER_SECONDS, Math.max(1, Math.floor(draft.validForSeconds ?? 300)));
-    const offer: Offer = {
-      v: 1,
-      kind: "offer",
-      shop: this.config.shop,
-      domain: this.config.domain,
-      resource: draft.resource,
-      action: draft.action ?? "pay",
+    const seconds = Math.min(
+      MAX_OFFER_SECONDS,
+      Math.max(1, Math.floor(draft.validForSeconds ?? 300)),
+    );
+    const payload: OfferPayload = {
+      version: PAYLOAD_VERSION,
+      resourceUrl: draft.resource,
+      scheme: this.config.scheme ?? "exact",
+      network: this.config.network,
       asset: draft.asset,
-      decimals: draft.decimals,
+      payTo: this.config.shop,
       amount: draft.amount.toString(),
-      description: draft.description,
-      nonce: this.config.nonce?.() ?? randomUUID(),
-      issuedAt: now.toISOString(),
-      expiresAt: new Date(now.getTime() + seconds * 1000).toISOString(),
+      validUntil: Math.floor(now.getTime() / 1000) + seconds,
+      coin: {
+        v: PAYLOAD_VERSION,
+        domain: this.config.domain,
+        action: draft.action ?? "pay",
+        decimals: draft.decimals,
+        description: draft.description,
+        nonce: this.config.nonce?.() ?? randomUUID(),
+        issuedAt: now.toISOString(),
+      },
     };
-    const signed = signOffer(this.config.signer, offer);
-    this.store.rememberOffer(signed.digest, offer, signed);
-    return { offer, signed, digest: signed.digest };
+    const signed = signOffer(
+      this.config.signer,
+      payload,
+      draft.acceptIndex === undefined ? {} : { acceptIndex: draft.acceptIndex },
+    );
+    const held: HeldOffer = { payload, artifact: signed.artifact };
+    this.store.rememberOffer(signed.digest, held);
+    return { ...held, digest: signed.digest };
   }
 
   /**
@@ -209,32 +242,37 @@ export class ReceiptBook {
    * one this shop signed: `knownOffer` answers that, and a receipt for an
    * offer the shop never made is worth saying out loud.
    */
-  receipt(draft: ReceiptDraft): { readonly receipt: Receipt; readonly signed: Signed } {
+  receipt(draft: ReceiptDraft): HeldReceipt & { readonly digest: string } {
     const now = this.config.now?.() ?? new Date();
-    const receipt: Receipt = {
-      v: 1,
-      kind: "receipt",
-      offerDigest: draft.offerDigest,
-      relationshipId: draft.relationshipId.toString(),
-      agent: draft.agent,
-      owner: draft.owner,
-      shop: this.config.shop,
-      domain: this.config.domain,
-      action: draft.action,
-      asset: draft.asset,
-      decimals: draft.decimals,
-      amount: draft.amount.toString(),
-      remaining: draft.remaining.toString(),
-      cap: draft.cap.toString(),
-      periodEnd: draft.periodEnd.toISOString(),
-      policyHash: draft.policyHash,
-      settlementTx: draft.settlementTx,
-      recordTx: draft.recordTx,
-      settledAt: (draft.settledAt ?? now).toISOString(),
+    const payload: ReceiptPayload = {
+      version: PAYLOAD_VERSION,
+      network: this.config.network,
+      resourceUrl: draft.resource,
+      payer: draft.agent,
+      issuedAt: Math.floor((draft.issuedAt ?? now).getTime() / 1000),
+      transaction: draft.settlementTx,
+      coin: {
+        v: PAYLOAD_VERSION,
+        offerDigest: draft.offerDigest,
+        relationshipId: draft.relationshipId.toString(),
+        owner: draft.owner,
+        shop: this.config.shop,
+        domain: this.config.domain,
+        action: draft.action,
+        asset: draft.asset,
+        decimals: draft.decimals,
+        amount: draft.amount.toString(),
+        remaining: draft.remaining.toString(),
+        cap: draft.cap.toString(),
+        periodEnd: draft.periodEnd.toISOString(),
+        policyHash: draft.policyHash,
+        recordTx: draft.recordTx,
+      },
     };
-    const signed = signReceipt(this.config.signer, receipt);
-    this.store.rememberReceipt(receipt, signed);
-    return { receipt, signed };
+    const signed = signReceipt(this.config.signer, payload);
+    const held: HeldReceipt = { payload, artifact: signed.artifact };
+    this.store.rememberReceipt(held);
+    return { ...held, digest: signed.digest };
   }
 
   knownOffer(digest: string): boolean {
@@ -243,13 +281,21 @@ export class ReceiptBook {
 
   /** The offer a settled sale answers, if this shop signed one for it. */
   offerFor(
-    match: { readonly resource: string; readonly asset: string; readonly amount: string; readonly action: string },
+    match: {
+      readonly resource: string;
+      readonly asset: string;
+      readonly amount: string;
+      readonly action: string;
+    },
     now?: Date,
-  ): { readonly offer: Offer; readonly signed: Signed; readonly digest: string } | null {
+  ): (HeldOffer & { readonly digest: string }) | null {
     return this.store.findOffer(match, now ?? this.config.now?.() ?? new Date());
   }
 
-  history(filter?: { readonly agent?: string; readonly relationshipId?: string }) {
+  history(filter?: {
+    readonly agent?: string;
+    readonly relationshipId?: string;
+  }): readonly HeldReceipt[] {
     return this.store.receipts(filter);
   }
 }

@@ -1,4 +1,4 @@
-import type { PublicKeyJwk, Receipt, Signed } from "@coin/receipts";
+import type { Artifact, PublicKeyJwk, ReceiptPayload } from "@coin/receipts";
 import type { RelationshipStatus } from "@coin/authority";
 
 /**
@@ -30,28 +30,40 @@ import type { RelationshipStatus } from "@coin/authority";
 
 /** A receipt as an agent presents it: the document, and where to find the key. */
 export interface PresentedReceipt {
-  readonly signed: Signed;
+  readonly artifact: Artifact;
   /**
    * The domain whose key signed it, as the agent claims.
    *
-   * Claimed, not trusted: the reader looks the domain up in its own directory
-   * and the receipt's own `domain` field has to agree. Otherwise an agent could
-   * present a receipt from a shop nobody has heard of under the name of one
-   * everybody has.
+   * Optional, because the document already names it: upstream requires the
+   * JWS `kid` to be a DID URL, Coin's is `did:web:<domain>#…`, and the header
+   * is inside the signature. So a reader can take the domain off the document
+   * and does not need the agent to label it.
+   *
+   * Claimed either way, and never trusted on its own. Finding the key happens
+   * before any signature is checked, so the domain used for the lookup is
+   * unauthenticated by necessity; what makes it safe is that the verified
+   * payload's own `coin.domain` then has to agree with it. Otherwise an agent
+   * could present a receipt from a shop nobody has heard of under the name of
+   * one everybody has.
    */
-  readonly domain: string;
+  readonly domain?: string;
 }
 
 /**
  * How a reader finds a shop's public key.
  *
  * Injected, because this is the one place where trust actually enters, and the
- * reader should decide how much it extends. Fetching `https://<domain>/coin/receipt-key`
- * trusts TLS and DNS for that domain, which is the same thing every other part
+ * reader should decide how much it extends. Resolving `did:web:<domain>`, which is
+ * `https://<domain>/.well-known/did.json`, trusts TLS and DNS for that domain, which is the same thing every other part
  * of the web trusts. A reader that wants more can pin keys it has seen before.
  */
 export interface KeyDirectory {
-  resolve(domain: string): Promise<PublicKeyJwk | null>;
+  /**
+   * `kid` is the DID URL the document named. A directory that fetches needs it
+   * to pick the right key out of a DID document and to notice a rotation; one
+   * that pins keys it already holds may ignore it.
+   */
+  resolve(domain: string, kid: string): Promise<PublicKeyJwk | null>;
 }
 
 /** Reading the relationship contract for a pair. The reader's own chain read. */
@@ -61,6 +73,7 @@ export type ResolveRelationship = (
 ) => Promise<RelationshipStatus | null>;
 
 export type RejectionReason =
+  | "no_domain"
   | "no_key_for_domain"
   | "bad_signature"
   | "wrong_agent"
@@ -133,4 +146,4 @@ export interface Standing {
   readonly because: readonly string[];
 }
 
-export type { Receipt };
+export type { ReceiptPayload };

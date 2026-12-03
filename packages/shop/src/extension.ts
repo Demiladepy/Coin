@@ -14,7 +14,8 @@ import type {
   TenthRuleResult,
 } from "@coin/authority";
 import { applyTenthRule, readSender } from "@coin/authority";
-import type { ReceiptBook, Signed } from "@coin/receipts";
+import { didWebKid } from "@coin/receipts";
+import type { Artifact, ReceiptBook } from "@coin/receipts";
 import { type DecisionObserver, type DecisionPhase, notify } from "./decisions.js";
 
 /** The extension key, used in `extensions` on both the 402 and the payload. */
@@ -202,17 +203,27 @@ export function createCoinExtension(config: CoinExtensionConfig): ResourceServer
         info["asset"] = requirements.asset;
       }
       if (config.receipts !== undefined) {
-        // The key, so an agent can check whatever comes back later.
+        // The key, so an agent can check whatever comes back later. `kid` is
+        // the did:web URL the documents name; `receiptKey` is the same key
+        // inline, which saves a fetch for a client that trusts this response
+        // and proves nothing to one that does not.
         info["receiptKeyId"] = config.receipts.keyId;
+        info["receiptKid"] = didWebKid(config.receipts.domain, config.receipts.keyId);
         info["receiptKey"] = config.receipts.publicKey.jwk;
 
         // And the offer itself: the shop's price commitment, signed *before*
         // the money moves. The agent keeps it; the shop keeps it too, and
         // finds it again at settlement to bind the receipt to it. Without this
         // a shop could settle and then describe the sale however it liked.
+        //
+        // `offers`, plural and an array, is upstream's shape — one entry per
+        // `accepts[]` entry. Coin advertises the one entry it priced, in the
+        // same shape, so a reader that knows `offer-receipt` needs no second
+        // code path and a server that registers both extensions emits the same
+        // bytes in both places.
         const offer = mintOffer(config, requirements, resourceOfContext(context));
         if (offer !== null) {
-          info["offer"] = offer.signed;
+          info["offers"] = [offer.artifact];
           info["offerDigest"] = offer.digest;
         }
       }
@@ -392,7 +403,7 @@ function signReceiptFor(
   context: SettleResultContext,
   result: Extract<TenthRuleResult, { ok: true }>,
   recordedBy: Map<string, string | null>,
-): Signed | null {
+): Artifact | null {
   const book = config.receipts;
   if (book === undefined) return null;
 
@@ -413,11 +424,12 @@ function signReceiptFor(
           })?.digest ?? null);
 
     const settlementTx = context.result.transaction;
-    const { signed } = book.receipt({
+    const { artifact } = book.receipt({
       offerDigest,
       relationshipId: result.status.id,
       agent: result.status.agent,
       owner: result.status.owner,
+      resource: resourceOf(payload),
       action,
       asset: result.status.tokenId,
       decimals: result.status.decimals,
@@ -430,7 +442,7 @@ function signReceiptFor(
       recordTx: recordedBy.get(settlementTx) ?? null,
     });
     recordedBy.delete(settlementTx);
-    return signed;
+    return artifact;
   } catch {
     return null;
   }
@@ -448,7 +460,7 @@ function mintOffer(
   config: CoinExtensionConfig,
   requirements: PaymentRequirements | null,
   resource: string,
-): { readonly signed: Signed; readonly digest: string } | null {
+): { readonly artifact: Artifact; readonly digest: string } | null {
   const book = config.receipts;
   const decimals = config.offerDecimals;
   if (book === undefined || decimals === undefined || requirements === null) return null;
@@ -462,7 +474,7 @@ function mintOffer(
   }
 
   try {
-    const { signed, digest } = book.offer({
+    const { artifact, digest } = book.offer({
       resource,
       action: actionOf(requirements),
       asset: requirements.asset,
@@ -472,8 +484,9 @@ function mintOffer(
       // Comfortably longer than `maxTimeoutSeconds`, so the offer is still
       // live at settlement, and far short of an hour.
       validForSeconds: 10 * 60,
+      acceptIndex: 0,
     });
-    return { signed, digest };
+    return { artifact, digest };
   } catch {
     return null;
   }

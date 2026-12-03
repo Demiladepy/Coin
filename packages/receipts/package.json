@@ -19,5 +19,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
     "test": "vitest run --passWithNoTests"
   },
-  "dependencies": {}
+  "dependencies": {},
+  "devDependencies": {
+    "@x402/extensions": "2.32.0"
+  }
 }

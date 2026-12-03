@@ -20,6 +20,7 @@ import {
   LEASE_EXPIRY,
   SETTLEMENT_TX,
   SHOP,
+  TESTNET,
   SPONSOR,
   fakeDeps,
   fakeRecorder,
@@ -293,7 +294,7 @@ describe("signed receipts", () => {
   const verifier = verifierFromJwk(key.publicKeyJwk);
 
   function makeBook(): ReceiptBook {
-    return new ReceiptBook({ signer, shop: SHOP, domain: DOMAIN, store: new InMemoryStore() });
+    return new ReceiptBook({ signer, shop: SHOP, domain: DOMAIN, network: TESTNET, store: new InMemoryStore() });
   }
 
   function offerFor(book: ReceiptBook) {
@@ -351,12 +352,12 @@ describe("signed receipts", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
 
-    expect(result.document.offerDigest).toBe(offer.digest);
-    expect(result.document.amount).toBe("1800");
-    expect(result.document.settlementTx).toBe(SETTLEMENT_TX);
+    expect(result.payload.coin.offerDigest).toBe(offer.digest);
+    expect(result.payload.coin.amount).toBe("1800");
+    expect(result.payload.transaction).toBe(SETTLEMENT_TX);
     // The record_spend hash the recorder returned, carried across the hooks.
-    expect(result.document.recordTx).toBe("record-tx");
-    expect(receiptAnswersOffer(result.document, offer.offer, offer.digest)).toEqual({ ok: true });
+    expect(result.payload.coin.recordTx).toBe("record-tx");
+    expect(receiptAnswersOffer(result.payload, offer.payload, offer.digest)).toEqual({ ok: true });
   });
 
   it("prefers the offer digest the shop declared in the requirements", async () => {
@@ -393,7 +394,7 @@ describe("signed receipts", () => {
     const result = verifyReceipt(verifier, enriched["receipt"] as Parameters<typeof verifyReceipt>[1]);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.document.offerDigest).toBe(declared.digest);
+    expect(result.payload.coin.offerDigest).toBe(declared.digest);
   });
 
   it("ignores a declared digest this shop never signed, and falls back to its book", async () => {
@@ -421,7 +422,7 @@ describe("signed receipts", () => {
     const result = verifyReceipt(verifier, enriched["receipt"] as Parameters<typeof verifyReceipt>[1]);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.document.offerDigest).toBe(offer.digest);
+    expect(result.payload.coin.offerDigest).toBe(offer.digest);
   });
 
   it("says offerDigest is null when there was no offer, rather than inventing one", async () => {
@@ -441,7 +442,7 @@ describe("signed receipts", () => {
     const result = verifyReceipt(verifier, enriched["receipt"] as Parameters<typeof verifyReceipt>[1]);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.document.offerDigest).toBeNull();
+    expect(result.payload.coin.offerDigest).toBeNull();
   });
 
   it("issues no receipt at all when the shop signs none", async () => {
@@ -487,13 +488,25 @@ describe("signed receipts", () => {
   });
 });
 
+/**
+ * The first offer on a 402.
+ *
+ * `offers`, plural, is upstream's shape: one entry per `accepts[]` entry. Coin
+ * prices one, so there is one — but the array is the contract, not the single
+ * value, and the tests read it the way a client would.
+ */
+function firstOffer(info: Record<string, unknown>): unknown {
+  const offers = info["offers"];
+  return Array.isArray(offers) ? offers[0] : undefined;
+}
+
 describe("the signed offer on the 402", () => {
   const key = generateReceiptKey();
   const signer = signerFromPem(key.privateKeyPem);
   const verifier = verifierFromJwk(key.publicKeyJwk);
 
   function build402(extra: Partial<Parameters<typeof createCoinExtension>[0]> = {}) {
-    const book = new ReceiptBook({ signer, shop: SHOP, domain: DOMAIN, store: new InMemoryStore() });
+    const book = new ReceiptBook({ signer, shop: SHOP, domain: DOMAIN, network: TESTNET, store: new InMemoryStore() });
     const extension = createCoinExtension({
       deps: fakeDeps(),
       recorder: fakeRecorder(),
@@ -518,14 +531,14 @@ describe("the signed offer on the 402", () => {
       info: Record<string, unknown>;
     };
 
-    const result = verifyOffer(verifier, enriched.info["offer"] as never);
+    const result = verifyOffer(verifier, firstOffer(enriched.info) as never);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.document.amount).toBe("1800");
-    expect(result.document.asset).toBe("EURR");
-    expect(result.document.action).toBe("pay");
-    expect(result.document.description).toBe("Two bottles, Carignan 2021");
-    expect(result.document.resource).toBe(`https://${DOMAIN}/orders`);
+    expect(result.payload.amount).toBe("1800");
+    expect(result.payload.asset).toBe("EURR");
+    expect(result.payload.coin.action).toBe("pay");
+    expect(result.payload.coin.description).toBe("Two bottles, Carignan 2021");
+    expect(result.payload.resourceUrl).toBe(`https://${DOMAIN}/orders`);
     expect(enriched.info["offerDigest"]).toBe(result.digest);
   });
 
@@ -534,14 +547,14 @@ describe("the signed offer on the 402", () => {
     const enriched = (await extension.enrichPaymentRequiredResponse?.(undefined, context)) as {
       info: Record<string, unknown>;
     };
-    const result = verifyOffer(verifier, enriched.info["offer"] as never);
+    const result = verifyOffer(verifier, firstOffer(enriched.info) as never);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.document.description).toBe(`https://${DOMAIN}/orders`);
+    expect(result.payload.coin.description).toBe(`https://${DOMAIN}/orders`);
   });
 
   it("signs no offer when the shop has not said what its decimals mean", async () => {
-    const book = new ReceiptBook({ signer, shop: SHOP, domain: DOMAIN, store: new InMemoryStore() });
+    const book = new ReceiptBook({ signer, shop: SHOP, domain: DOMAIN, network: TESTNET, store: new InMemoryStore() });
     const extension = createCoinExtension({
       deps: fakeDeps(),
       recorder: fakeRecorder(),
@@ -554,14 +567,14 @@ describe("the signed offer on the 402", () => {
       paymentRequiredResponse: { x402Version: 2, resource: { url: "x" }, accepts: [] },
     } as never)) as { info: Record<string, unknown> };
 
-    expect(enriched.info["offer"]).toBeUndefined();
+    expect(enriched.info["offers"]).toBeUndefined();
     // The key is still advertised: a receipt is coming, it just will not be
     // bound to a signed price.
     expect(enriched.info["receiptKeyId"]).toBe(book.keyId);
   });
 
   it("still serves the 402 when signing the offer fails", async () => {
-    const book = new ReceiptBook({ signer, shop: SHOP, domain: DOMAIN, store: new InMemoryStore() });
+    const book = new ReceiptBook({ signer, shop: SHOP, domain: DOMAIN, network: TESTNET, store: new InMemoryStore() });
     const broken = Object.create(book) as ReceiptBook;
     Object.defineProperty(broken, "offer", {
       value: () => {
@@ -582,7 +595,7 @@ describe("the signed offer on the 402", () => {
     } as never)) as { info: Record<string, unknown> };
 
     expect(enriched.info["rule"]).toBe("tenth");
-    expect(enriched.info["offer"]).toBeUndefined();
+    expect(enriched.info["offers"]).toBeUndefined();
   });
 
   it("binds the receipt to the offer the 402 carried, end to end", async () => {
@@ -590,7 +603,7 @@ describe("the signed offer on the 402", () => {
     const enriched = (await extension.enrichPaymentRequiredResponse?.(undefined, context)) as {
       info: Record<string, unknown>;
     };
-    const offered = verifyOffer(verifier, enriched.info["offer"] as never);
+    const offered = verifyOffer(verifier, firstOffer(enriched.info) as never);
     expect(offered.ok).toBe(true);
     if (!offered.ok) return;
 
@@ -606,7 +619,7 @@ describe("the signed offer on the 402", () => {
 
     // The whole point: what the shop promised and what it charged are the same
     // document, and a third party with only the public key can check it.
-    expect(receiptAnswersOffer(got.document, offered.document, offered.digest)).toEqual({ ok: true });
-    expect(got.document.offerDigest).toBe(enriched.info["offerDigest"]);
+    expect(receiptAnswersOffer(got.payload, offered.payload, offered.digest)).toEqual({ ok: true });
+    expect(got.payload.coin.offerDigest).toBe(enriched.info["offerDigest"]);
   });
 });

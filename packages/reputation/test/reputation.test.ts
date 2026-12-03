@@ -3,6 +3,8 @@ import {
   InMemoryStore,
   type PublicKeyJwk,
   ReceiptBook,
+  didWebDocument,
+  didWebKid,
   generateReceiptKey,
   signerFromPem,
 } from "@coin/receipts";
@@ -19,6 +21,7 @@ const AGENT = "2xdTv8awN1BjgYEw8W1BVXVtiEwG2b29U8KoZQqJrDuEqddseE";
 const OTHER_AGENT = "2yWkbp92JL9LYVmxgP1QfTDsJs9sMLAWJBYMy8md3SQz5ErzEd";
 const OWNER = "2xBpaHottqhwFZURMZW4uZduQvpxNDSy46iXMYs9kceNGaPpZX";
 const NOW = new Date("2026-12-10T12:00:00.000Z");
+const NETWORK = "ccd:4221332d34e1694168c2a0c0b3fd0f27";
 
 interface Shop {
   readonly domain: string;
@@ -40,6 +43,7 @@ function shop(domain: string): Shop {
       signer: signerFromPem(key.privateKeyPem),
       shop: account,
       domain,
+      network: NETWORK,
       store: new InMemoryStore(),
     }),
   };
@@ -56,11 +60,12 @@ function sale(
     amount: options.amount ?? 18_000_000n,
     description: "A purchase",
   });
-  const { signed } = s.book.receipt({
+  const { artifact } = s.book.receipt({
     offerDigest: offer.digest,
     relationshipId: 7n,
     agent: options.agent ?? AGENT,
     owner: OWNER,
+    resource: `https://${s.domain}/orders`,
     action: "pay",
     asset: options.asset ?? "CCD",
     decimals: 6,
@@ -71,9 +76,9 @@ function sale(
     policyHash: "b".repeat(64),
     settlementTx: options.settlementTx ?? `${s.domain}-${options.at.toISOString()}`,
     recordTx: null,
-    settledAt: options.at,
+    issuedAt: options.at,
   });
-  return { signed, domain: s.domain };
+  return { artifact, domain: s.domain };
 }
 
 function directory(...shops: Shop[]): PinnedKeyDirectory {
@@ -256,7 +261,7 @@ describe("assess", () => {
     const standing = await assess({
       agent: AGENT,
       // Same key, different claimed domain. The document still says vinoteca.
-      presented: [{ signed: presented.signed, domain: "famous.example" }],
+      presented: [{ artifact: presented.artifact, domain: "famous.example" }],
       keys: new PinnedKeyDirectory(new Map([["famous.example", a.jwk]])),
       now: NOW,
     });
@@ -269,7 +274,7 @@ describe("assess", () => {
     const one = sale(a, { at: NOW, settlementTx: "tx-1" });
     const standing = await assess({
       agent: AGENT,
-      presented: [one, one, { signed: { ...one.signed }, domain: a.domain }],
+      presented: [one, one, { artifact: { ...one.artifact }, domain: a.domain }],
       keys: directory(a),
       now: NOW,
     });
@@ -391,18 +396,22 @@ describe("isPlausibleDomain", () => {
 });
 
 describe("HttpsKeyDirectory", () => {
-  const jwk: PublicKeyJwk = generateReceiptKey().publicKeyJwk;
+  const key = generateReceiptKey();
+  const jwk: PublicKeyJwk = key.publicKeyJwk;
+  const DOMAIN = "vinoteca.example";
+  const kid = didWebKid(DOMAIN, key.keyId);
+  const document = didWebDocument(DOMAIN, jwk);
 
-  it("reads a shop's own published key over https", async () => {
+  it("resolves a shop's did:web at the well-known path", async () => {
     const calls: string[] = [];
     const directory = new HttpsKeyDirectory({
       fetch: async (url) => {
         calls.push(String(url));
-        return new Response(JSON.stringify({ keyId: "x", publicKey: jwk }), { status: 200 });
+        return new Response(JSON.stringify(document), { status: 200 });
       },
     });
-    expect(await directory.resolve("vinoteca.example")).toEqual(jwk);
-    expect(calls).toEqual(["https://vinoteca.example/coin/receipt-key"]);
+    expect(await directory.resolve(DOMAIN, kid)).toEqual(jwk);
+    expect(calls).toEqual([`https://${DOMAIN}/.well-known/did.json`]);
   });
 
   it("caches an answer rather than asking per receipt", async () => {
@@ -410,12 +419,32 @@ describe("HttpsKeyDirectory", () => {
     const directory = new HttpsKeyDirectory({
       fetch: async () => {
         calls += 1;
-        return new Response(JSON.stringify({ publicKey: jwk }), { status: 200 });
+        return new Response(JSON.stringify(document), { status: 200 });
       },
     });
-    await directory.resolve("vinoteca.example");
-    await directory.resolve("vinoteca.example");
+    await directory.resolve(DOMAIN, kid);
+    await directory.resolve(DOMAIN, kid);
     expect(calls).toBe(1);
+  });
+
+  it("asks again for a key id it has not seen, so a rotation is not a forgery", async () => {
+    // Keyed by domain alone, the cache would answer for the new kid with the
+    // old key, and every receipt signed by the new one would look forged.
+    let calls = 0;
+    const rotated = generateReceiptKey();
+    const directory = new HttpsKeyDirectory({
+      fetch: async () => {
+        calls += 1;
+        return new Response(JSON.stringify(didWebDocument(DOMAIN, rotated.publicKeyJwk)), {
+          status: 200,
+        });
+      },
+    });
+    await directory.resolve(DOMAIN, kid);
+    expect(await directory.resolve(DOMAIN, didWebKid(DOMAIN, rotated.keyId))).toEqual(
+      rotated.publicKeyJwk,
+    );
+    expect(calls).toBe(2);
   });
 
   it("never fetches a domain that could escape the URL", async () => {
@@ -426,20 +455,22 @@ describe("HttpsKeyDirectory", () => {
         return new Response("{}", { status: 200 });
       },
     });
-    expect(await directory.resolve("evil.test/../../admin")).toBeNull();
+    expect(await directory.resolve("evil.test/../../admin", kid)).toBeNull();
     expect(calls).toBe(0);
   });
 
-  it("returns null on a bad status, bad JSON, or a key of the wrong kind", async () => {
+  it("returns null on a bad status, bad JSON, or a document that authorizes nothing", async () => {
     const bad = [
       new Response("{}", { status: 404 }),
       new Response("not json", { status: 200 }),
-      new Response(JSON.stringify({ publicKey: { kty: "EC", crv: "P-256", x: "a" } }), { status: 200 }),
-      new Response(JSON.stringify({ publicKey: null }), { status: 200 }),
+      // A document for another domain, served here.
+      new Response(JSON.stringify(didWebDocument("panaderia.example", jwk)), { status: 200 }),
+      // The key published, but not authorized to make statements.
+      new Response(JSON.stringify({ ...document, assertionMethod: [] }), { status: 200 }),
     ];
     for (const response of bad) {
       const directory = new HttpsKeyDirectory({ fetch: async () => response });
-      expect(await directory.resolve("vinoteca.example")).toBeNull();
+      expect(await directory.resolve(DOMAIN, kid)).toBeNull();
     }
   });
 
@@ -449,6 +480,6 @@ describe("HttpsKeyDirectory", () => {
         throw new Error("network down");
       },
     });
-    expect(await directory.resolve("vinoteca.example")).toBeNull();
+    expect(await directory.resolve(DOMAIN, kid)).toBeNull();
   });
 });

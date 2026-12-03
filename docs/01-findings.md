@@ -553,6 +553,126 @@ rather than to pick a direction. Exponent notation is expanded first, because
 `String(1e-7)` is `"1e-7"` and splitting that on `"."` reads it as one whole
 unit.
 
+## 21. I rebuilt an x402 extension that already existed
+
+**The worst finding in this document, because it was avoidable and it was
+mine.**
+
+Coin grew its own signed offers and receipts: its own envelope
+(`{algorithm, keyId, payload, signature, digest}`), its own field names, its
+own verifier, its own spec section. All of it worked. All of it was tested.
+
+x402 already had `extension-offer-and-receipt`. Not a draft — a written
+specification with normative requirements, and a shipped implementation in
+`@x402/extensions@2.32.0` with `createOfferReceiptExtension`,
+`verifyReceiptSignatureJWS`, and `did:web` key resolution. I found it by
+following a link in my own spec's References section, which I had written
+myself, several days after writing it.
+
+Two envelopes for one job is strictly worse than either envelope. A receipt
+whose whole value is that a stranger can check it, in a format no stranger
+implements, is a receipt with no value.
+
+**What it cost, and what it did not.** The internals were fine and survived
+intact: Ed25519, canonical JSON, and a digest binding a receipt to the offer it
+answers are all compatible with the upstream envelope, because none of them is
+about the envelope. What had to be rewritten was the wire shape —
+`algorithm: "ed25519"` became the JWS header's `alg: "EdDSA"` (the registered
+JOSE name for the same primitive), `keyId` became `kid` as a DID URL, and the
+`digest` member left the wire entirely because it was never signed and is
+recomputable by anyone who can base64url-decode a payload.
+
+**How the fields compose.** Upstream fixes the required payload fields and says
+nothing about others, so Coin's additions — `relationshipId`, `remaining`,
+`cap`, `periodEnd`, `policyHash`, `recordTx`, `offerDigest` — go in a single
+`coin` member of the signed payload. A verifier that implements only
+`offer-receipt` reads the top-level fields, verifies the signature over the
+whole payload, and ignores a member it does not know. A Coin-aware verifier
+reads `coin` as well and gets it under the same signature rather than beside
+it. Nothing is signed twice.
+
+**The check that keeps this honest.** `packages/receipts/test/interop.test.ts`
+runs upstream's code over documents this repository signs: upstream's
+canonicalizer must produce identical bytes, upstream's JWS verifiers must
+accept the signatures, and upstream's extractors must read the payloads. And
+`scripts/check-receipt.mjs` does the same thing over HTTP against a live
+server, resolving the key through the served `did:web` document, importing
+nothing from this repository at all. Asserting interoperability in a spec
+document is free; this is what makes it a claim with a cost.
+
+**The lesson, stated plainly so it is not just a feeling.** Before building
+anything that sounds like protocol plumbing — receipts, attestations,
+identifiers, discovery — read the extension index first and read it properly.
+The cost of an hour spent reading is bounded. The cost of a parallel standard
+is that your work is only checkable by you, which for a trust system is the
+same as not working.
+
+## 22. Upstream's JWS branch has no domain separation, and its EIP-712 branch does
+
+Found while aligning to the above, and the only thing here that goes back
+upstream as a suggestion rather than a fix.
+
+`extension-offer-and-receipt` §3.2 gives EIP-712 signatures a domain whose
+`name` is `"x402 offer"` or `"x402 receipt"`, so a signature over an offer
+cannot be read as a signature over a receipt. The JWS branch (§3.3) requires
+only `alg` and `kid`. Both document types are therefore a bare `{alg, kid}`
+header over a JSON object, with nothing in the signed data saying which is
+which.
+
+The practical gap is narrow today, because the required field sets differ — an
+offer has `scheme`, `payTo`, `amount`; a receipt has `payer`, `issuedAt` — so a
+verifier that checks required fields after verifying usually rejects a swapped
+document. But that defence falls out of the field lists rather than out of the
+specification, and it weakens every time either payload gains an optional
+field.
+
+Coin's implementation requires `typ` in the protected header
+(`application/x402-offer+json`, `application/x402-receipt+json`). It is a
+registered JOSE parameter, it is inside the signature, it costs one string
+comparison before any parsing, and it gives the JWS branch what the EIP-712
+branch already has. The interop test confirms upstream's current verifier
+ignores it, so adding it breaks nothing in that direction.
+
+This is written up as a note to the editors at the end
+of `specs/extensions/coin-authority.md`, kept separate from Coin's own
+requirements so it can be taken or left on its own.
+
+## 23. A signature is not authorization, and that is easy to ship without noticing
+
+Upstream §4.5.1 is blunt about this and it is the requirement most likely to be
+skipped, because skipping it produces a system that appears to work perfectly:
+
+> "Verifiers MUST distinguish between signature validity and signer
+> authorization."
+
+Anyone can generate a key, sign a receipt naming someone else's `resourceUrl`,
+and present it. The signature verifies. The key has nothing to do with the
+shop.
+
+Coin's first version had exactly this hole. Its key directory fetched
+`https://<domain>/coin/receipt-key` and believed whatever JWK came back, which
+is *an* authorization story — TLS for that domain — but an ad-hoc one that no
+other implementation would follow. It now resolves `did:web`: `kid` is
+`did:web:<domain>#coin-receipts-<keyId>`, which resolves to
+`https://<domain>/.well-known/did.json`, and the document says which key the
+domain authorizes under `assertionMethod`. Three checks make it mean something:
+the document's own `id` must match the domain it was fetched from, so a
+document copied from another shop authorizes nothing; the key must be listed as
+an assertion method, so a key published for another purpose cannot sign
+receipts; and the key id in the `kid` fragment must be the digest of the key
+actually published there, so a document cannot label a key as one it is not.
+
+The cache needed changing too, and the bug it would have caused is worth
+naming: keyed by domain alone, it would answer a *new* `kid` with the *old*
+key, and every receipt signed after a rotation would look like a forgery. It is
+keyed by `kid` now.
+
+What this still does not solve, and upstream says so as well: a DID document is
+mutable, so it attests to the present. A receipt checked after a rotation has
+weaker evidence than one checked now. For Coin the loss is bounded — the
+relationship is on a chain, and the chain keeps history — but it is a property
+of the mechanism, not something this code fixes.
+
 ## Schedule risks
 
 ### S1. Batch 5 cannot all happen. Decide now which parts die.

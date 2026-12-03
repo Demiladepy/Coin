@@ -1,5 +1,14 @@
-import { type Canonical, b64url, canonicalize, fromB64url, utf8 } from "./canonical.js";
-import { ALGORITHM, type ReceiptSigner, type ReceiptVerifier, digest } from "./keys.js";
+import { type Canonical, canonicalize, utf8 } from "./canonical.js";
+import {
+  type DocumentTyp,
+  type JwsFailure,
+  OFFER_TYP,
+  RECEIPT_TYP,
+  compact,
+  didWebKid,
+  openCompact,
+} from "./jws.js";
+import { type ReceiptSigner, type ReceiptVerifier, digest } from "./keys.js";
 
 /**
  * # Offers and receipts
@@ -16,8 +25,8 @@ import { ALGORITHM, type ReceiptSigner, type ReceiptVerifier, digest } from "./k
  * a person wants, and it needs two signed documents:
  *
  * - **The offer**, signed before payment. What the shop is charging, for what,
- *   under which policy hash, valid until when. The agent keeps it. Without it,
- *   a shop can settle and then describe the sale however it likes.
+ *   valid until when. The agent keeps it. Without it, a shop can settle and
+ *   then describe the sale however it likes.
  * - **The receipt**, signed after settlement, naming the offer it answers and
  *   the on-chain transaction that paid it.
  *
@@ -26,37 +35,69 @@ import { ALGORITHM, type ReceiptSigner, type ReceiptVerifier, digest } from "./k
  * chain. A receipt is evidence, which is a different and more modest thing:
  * it binds a shop to a story it cannot later change, and it is what makes
  * reputation possible without a central registry of anybody's behaviour.
+ *
+ * ## This is upstream's extension, not Coin's
+ *
+ * x402 already has `extension-offer-and-receipt`, and it specifies all of the
+ * above. Coin had reinvented it. The payloads below are now upstream's — the
+ * field names, the types, the `version` integer, the JWS envelope — and the
+ * fields Coin needs that upstream does not define live inside a single `coin`
+ * member of the signed payload.
+ *
+ * That nesting is the whole trick, and it is why this composes instead of
+ * forking. A verifier that implements only `offer-receipt` reads the top-level
+ * fields, verifies the signature over the whole payload, and ignores a member
+ * it does not recognise. A Coin-aware verifier reads `coin` too, and gets it
+ * under the same signature rather than alongside it. Nothing had to be signed
+ * twice and nothing is asserted outside the signature.
  */
 
-export const OFFER_VERSION = 1 as const;
+export const PAYLOAD_VERSION = 1 as const;
 
-export interface Offer {
-  readonly v: typeof OFFER_VERSION;
-  readonly kind: "offer";
-  /** The shop's account, which is also the x402 `payTo`. */
-  readonly shop: string;
+/** The extension's name, as it appears in `extensions` on the wire. */
+export const EXTENSION_NAME = "offer-receipt" as const;
+
+/**
+ * What Coin adds to an offer.
+ *
+ * `action` and `decimals` are here because an offer in Coin is judged by a
+ * policy, and a policy needs to know which action is being attempted and what
+ * the amount means. `description` is here because the whole reason the offer
+ * exists is to pin the sentence a person will read later.
+ */
+export interface OfferExtras {
+  readonly v: typeof PAYLOAD_VERSION;
   readonly domain: string;
-  /** The resource being sold, as a URL. */
-  readonly resource: string;
   /** The policy action this sale is judged as — `"pay"` for an ordinary purchase. */
   readonly action: string;
-  readonly asset: string;
   readonly decimals: number;
-  /** Base units, as a decimal string. Never a float. */
-  readonly amount: string;
   /** One line, for a person: "Two bottles, Carignan 2021". */
   readonly description: string;
   /** Unique per offer, so two identical sales are two documents. */
   readonly nonce: string;
   readonly issuedAt: string;
-  readonly expiresAt: string;
 }
 
-export interface Receipt {
-  readonly v: typeof OFFER_VERSION;
-  readonly kind: "receipt";
+/** Upstream's offer payload (§4.2), with Coin's additions nested. */
+export interface OfferPayload {
+  readonly version: typeof PAYLOAD_VERSION;
+  readonly resourceUrl: string;
+  readonly scheme: string;
+  readonly network: string;
+  readonly asset: string;
+  /** The shop's account. Upstream's name for it; Coin's `shop` is the same thing. */
+  readonly payTo: string;
+  /** Base units, as a decimal string. Never a float. */
+  readonly amount: string;
+  /** Unix seconds. Upstream's `validUntil`, and upstream treats 0 as absent. */
+  readonly validUntil: number;
+  readonly coin: OfferExtras;
+}
+
+export interface ReceiptExtras {
+  readonly v: typeof PAYLOAD_VERSION;
   /**
-   * SHA-256 over the offer's canonical bytes — the binding between the two.
+   * SHA-256 over the offer's signed payload bytes — the binding between the two.
    *
    * `null` when this sale was not bound to a signed offer. That happens, and
    * saying so is better than the alternatives: inventing an offer after the
@@ -67,7 +108,6 @@ export interface Receipt {
    */
   readonly offerDigest: string | null;
   readonly relationshipId: string;
-  readonly agent: string;
   readonly owner: string;
   readonly shop: string;
   readonly domain: string;
@@ -81,119 +121,203 @@ export interface Receipt {
   readonly periodEnd: string;
   /** The policy the shop checked against, by hash. */
   readonly policyHash: string;
-  /** The settlement transaction on Concordium. */
-  readonly settlementTx: string;
   /** The `record_spend` transaction. `null` when it could not be written. */
   readonly recordTx: string | null;
-  readonly settledAt: string;
 }
 
-/** A document, its signature, and enough to find the key that made it. */
-export interface Signed {
-  readonly algorithm: typeof ALGORITHM;
-  readonly keyId: string;
-  /** base64url of the canonical JSON. The signature is over these bytes. */
-  readonly payload: string;
+/**
+ * Upstream's receipt payload (§5.2), with Coin's additions nested.
+ *
+ * Upstream makes `transaction` optional and privacy-minimal by default, on the
+ * grounds that naming the settlement invites correlation. Coin always includes
+ * it, and the reasoning does not transfer: the relationship this sale happened
+ * under is already a public object on a public chain, and `record_spend`
+ * already wrote this spend against it. There is no correlation left to
+ * withhold, and withholding it would only make the receipt harder to check.
+ */
+export interface ReceiptPayload {
+  readonly version: typeof PAYLOAD_VERSION;
+  readonly network: string;
+  readonly resourceUrl: string;
+  /** The agent that paid. Upstream's name for it. */
+  readonly payer: string;
+  /** Unix seconds, when the receipt was issued. */
+  readonly issuedAt: number;
+  /** The settlement transaction on Concordium. */
+  readonly transaction: string;
+  readonly coin: ReceiptExtras;
+}
+
+/**
+ * The envelope, exactly as upstream specifies it (§3.1).
+ *
+ * `payload` is absent: upstream omits it for JWS, because the payload is
+ * already inside the compact serialization and carrying it twice invites the
+ * two copies to disagree.
+ */
+export interface Artifact {
+  readonly format: "jws";
   readonly signature: string;
-  /** Hex SHA-256 of the same bytes. Convenience, and checked on verify. */
-  readonly digest: string;
+  /**
+   * Which `accepts[]` entry this offer is for.
+   *
+   * Upstream is emphatic that this is a convenience and not a binding: it is
+   * outside the signature, and a client MUST match on the payload's fields
+   * instead. Receipts do not carry it.
+   */
+  readonly acceptIndex?: number;
 }
 
-export function signOffer(signer: ReceiptSigner, offer: Offer): Signed {
-  return sign(signer, offer as unknown as Canonical);
-}
-
-export function signReceipt(signer: ReceiptSigner, receipt: Receipt): Signed {
-  return sign(signer, receipt as unknown as Canonical);
-}
-
-function sign(signer: ReceiptSigner, document: Canonical): Signed {
-  const bytes = utf8(canonicalize(document));
+export function signOffer(
+  signer: ReceiptSigner,
+  payload: OfferPayload,
+  options: { readonly acceptIndex?: number } = {},
+): { readonly artifact: Artifact; readonly digest: string } {
+  const { signature, digest: bound } = sign(signer, payload as unknown as Canonical, OFFER_TYP, payload.coin.domain);
   return {
-    algorithm: ALGORITHM,
-    keyId: signer.keyId,
-    payload: b64url(bytes),
-    signature: b64url(signer.sign(bytes)),
+    artifact:
+      options.acceptIndex === undefined
+        ? { format: "jws", signature }
+        : { format: "jws", signature, acceptIndex: options.acceptIndex },
+    digest: bound,
+  };
+}
+
+export function signReceipt(
+  signer: ReceiptSigner,
+  payload: ReceiptPayload,
+): { readonly artifact: Artifact; readonly digest: string } {
+  const { signature, digest: bound } = sign(
+    signer,
+    payload as unknown as Canonical,
+    RECEIPT_TYP,
+    payload.coin.domain,
+  );
+  return { artifact: { format: "jws", signature }, digest: bound };
+}
+
+function sign(
+  signer: ReceiptSigner,
+  document: Canonical,
+  typ: DocumentTyp,
+  domain: string,
+): { readonly signature: string; readonly digest: string } {
+  const bytes = utf8(canonicalize(document));
+  const kid = didWebKid(domain, signer.keyId);
+  return {
+    signature: compact(signer, { alg: "EdDSA", kid, typ }, bytes),
     digest: digest(bytes),
   };
 }
 
-export type VerifyFailure =
-  | "bad_encoding"
-  | "wrong_algorithm"
-  | "wrong_key"
-  | "bad_signature"
-  | "bad_digest"
-  | "not_canonical"
-  | "malformed"
-  | "wrong_kind"
-  | "expired";
+export type VerifyFailure = JwsFailure | "wrong_format" | "not_canonical" | "malformed" | "expired";
 
 export type Verified<T> =
-  | { readonly ok: true; readonly document: T; readonly digest: string }
+  | { readonly ok: true; readonly payload: T; readonly digest: string }
   | { readonly ok: false; readonly failure: VerifyFailure; readonly message: string };
 
 export function verifyOffer(
   verifier: ReceiptVerifier,
-  signed: Signed,
+  artifact: unknown,
   now = new Date(),
-): Verified<Offer> {
-  const opened = open(verifier, signed, "offer");
+): Verified<OfferPayload> {
+  const opened = open(verifier, artifact, OFFER_TYP);
   if (!opened.ok) return opened;
-  const offer = opened.document as unknown as Offer;
+  const payload = opened.payload as unknown as OfferPayload;
 
-  for (const field of ["shop", "domain", "resource", "action", "asset", "amount", "description", "nonce", "issuedAt", "expiresAt"] as const) {
-    if (typeof offer[field] !== "string" || offer[field] === "") {
+  for (const field of ["resourceUrl", "scheme", "network", "asset", "payTo", "amount"] as const) {
+    if (typeof payload[field] !== "string" || payload[field] === "") {
       return no("malformed", `an offer needs a ${field}`);
     }
   }
-  if (!Number.isInteger(offer.decimals) || offer.decimals < 0 || offer.decimals > 30) {
-    return no("malformed", "an offer needs a whole number of decimals");
-  }
-  if (!/^\d+$/.test(offer.amount)) {
+  if (!/^\d+$/.test(payload.amount)) {
     return no("malformed", "an offer's amount is base units as a decimal string");
   }
-
-  const expiresAt = new Date(offer.expiresAt);
-  if (Number.isNaN(expiresAt.getTime())) return no("malformed", "that expiry is not a date");
-  if (now.getTime() >= expiresAt.getTime()) {
-    return no("expired", `this offer expired at ${offer.expiresAt}`);
+  if (!Number.isInteger(payload.validUntil) || payload.validUntil < 0) {
+    return no("malformed", "validUntil is unix seconds, as a whole number");
   }
 
-  return { ok: true, document: offer, digest: opened.digest };
+  const extras = readExtras(payload.coin);
+  if (extras === null) return no("malformed", "an offer needs a coin member this reader can read");
+  for (const field of ["domain", "action", "description", "nonce", "issuedAt"] as const) {
+    if (typeof extras[field] !== "string" || extras[field] === "") {
+      return no("malformed", `an offer needs coin.${field}`);
+    }
+  }
+  if (!wholeDecimals(extras["decimals"])) {
+    return no("malformed", "an offer needs a whole number of decimals");
+  }
+
+  // Upstream treats a zero `validUntil` as absence, and absence means the
+  // server has not committed to a window. Coin always writes one, so a zero
+  // here is somebody else's offer and it is not this reader's place to decide
+  // it never expires.
+  if (payload.validUntil === 0) return no("malformed", "this offer states no expiry");
+  if (now.getTime() >= payload.validUntil * 1000) {
+    return no("expired", `this offer expired at ${new Date(payload.validUntil * 1000).toISOString()}`);
+  }
+
+  return { ok: true, payload, digest: opened.digest };
 }
 
-export function verifyReceipt(verifier: ReceiptVerifier, signed: Signed): Verified<Receipt> {
-  const opened = open(verifier, signed, "receipt");
+export function verifyReceipt(
+  verifier: ReceiptVerifier,
+  artifact: unknown,
+): Verified<ReceiptPayload> {
+  const opened = open(verifier, artifact, RECEIPT_TYP);
   if (!opened.ok) return opened;
-  const receipt = opened.document as unknown as Receipt;
+  const payload = opened.payload as unknown as ReceiptPayload;
 
-  for (const field of ["relationshipId", "agent", "owner", "shop", "domain", "action", "asset", "amount", "remaining", "cap", "periodEnd", "policyHash", "settlementTx", "settledAt"] as const) {
-    if (typeof receipt[field] !== "string" || receipt[field] === "") {
+  for (const field of ["network", "resourceUrl", "payer", "transaction"] as const) {
+    if (typeof payload[field] !== "string" || payload[field] === "") {
       return no("malformed", `a receipt needs a ${field}`);
     }
   }
-  if (receipt.recordTx !== null && typeof receipt.recordTx !== "string") {
-    return no("malformed", "recordTx is a transaction hash or null");
+  if (!Number.isInteger(payload.issuedAt) || payload.issuedAt <= 0) {
+    return no("malformed", "issuedAt is unix seconds, as a whole number");
   }
-  for (const field of ["amount", "remaining", "cap"] as const) {
-    if (!/^\d+$/.test(receipt[field])) {
-      return no("malformed", `a receipt's ${field} is base units as a decimal string`);
+
+  const extras = readExtras(payload.coin);
+  if (extras === null) return no("malformed", "a receipt needs a coin member this reader can read");
+  for (const field of [
+    "relationshipId",
+    "owner",
+    "shop",
+    "domain",
+    "action",
+    "asset",
+    "amount",
+    "remaining",
+    "cap",
+    "periodEnd",
+    "policyHash",
+  ] as const) {
+    if (typeof extras[field] !== "string" || extras[field] === "") {
+      return no("malformed", `a receipt needs coin.${field}`);
     }
   }
-  if (receipt.offerDigest !== null && !/^[0-9a-f]{64}$/.test(receipt.offerDigest)) {
-    return no("malformed", "offerDigest is a hex SHA-256, or null");
+  if (extras["recordTx"] !== null && typeof extras["recordTx"] !== "string") {
+    return no("malformed", "coin.recordTx is a transaction hash or null");
   }
-  if (!Number.isInteger(receipt.decimals) || receipt.decimals < 0 || receipt.decimals > 30) {
+  for (const field of ["amount", "remaining", "cap"] as const) {
+    if (!/^\d+$/.test(extras[field] as string)) {
+      return no("malformed", `a receipt's coin.${field} is base units as a decimal string`);
+    }
+  }
+  const offerDigest = extras["offerDigest"];
+  if (offerDigest !== null && (typeof offerDigest !== "string" || !/^[0-9a-f]{64}$/.test(offerDigest))) {
+    return no("malformed", "coin.offerDigest is a hex SHA-256, or null");
+  }
+  if (!wholeDecimals(extras["decimals"])) {
     return no("malformed", "a receipt needs a whole number of decimals");
   }
-  if (Number.isNaN(new Date(receipt.settledAt).getTime())) {
-    return no("malformed", "that settlement time is not a date");
+  if (Number.isNaN(new Date(extras["periodEnd"] as string).getTime())) {
+    return no("malformed", "that period end is not a date");
   }
 
   // A receipt does not expire. It is a record of something that happened, and
   // the thing it records does not stop having happened.
-  return { ok: true, document: receipt, digest: opened.digest };
+  return { ok: true, payload, digest: opened.digest };
 }
 
 /**
@@ -204,25 +328,31 @@ export function verifyReceipt(verifier: ReceiptVerifier, signed: Signed): Verifi
  * the amount. Everything the two documents both claim has to agree.
  */
 export function receiptAnswersOffer(
-  receipt: Receipt,
-  offer: Offer,
+  receipt: ReceiptPayload,
+  offer: OfferPayload,
   offerDigest: string,
 ): { readonly ok: true } | { readonly ok: false; readonly message: string } {
-  if (receipt.offerDigest === null) {
+  if (receipt.coin.offerDigest === null) {
     return { ok: false, message: "this receipt is not bound to a signed offer" };
   }
-  if (receipt.offerDigest !== offerDigest) {
+  if (receipt.coin.offerDigest !== offerDigest) {
     return { ok: false, message: "this receipt names a different offer" };
   }
-  for (const field of ["shop", "domain", "action", "asset", "amount"] as const) {
-    if (receipt[field] !== offer[field]) {
-      return {
-        ok: false,
-        message: `the receipt says ${field} is "${receipt[field]}" and the offer says "${offer[field]}"`,
-      };
+  const pairs: readonly (readonly [string, string, string])[] = [
+    ["shop", receipt.coin.shop, offer.payTo],
+    ["domain", receipt.coin.domain, offer.coin.domain],
+    ["action", receipt.coin.action, offer.coin.action],
+    ["asset", receipt.coin.asset, offer.asset],
+    ["amount", receipt.coin.amount, offer.amount],
+    ["network", receipt.network, offer.network],
+    ["resource", receipt.resourceUrl, offer.resourceUrl],
+  ];
+  for (const [name, mine, theirs] of pairs) {
+    if (mine !== theirs) {
+      return { ok: false, message: `the receipt says ${name} is "${mine}" and the offer says "${theirs}"` };
     }
   }
-  if (receipt.decimals !== offer.decimals) {
+  if (receipt.coin.decimals !== offer.coin.decimals) {
     return { ok: false, message: "the receipt and the offer disagree about the asset's decimals" };
   }
   return { ok: true };
@@ -230,36 +360,27 @@ export function receiptAnswersOffer(
 
 function open(
   verifier: ReceiptVerifier,
-  signed: Signed,
-  kind: "offer" | "receipt",
+  artifact: unknown,
+  typ: DocumentTyp,
 ): Verified<Record<string, unknown>> {
-  if (signed.algorithm !== ALGORITHM) {
-    return no("wrong_algorithm", `receipts are ${ALGORITHM}, not "${String(signed.algorithm)}"`);
+  if (typeof artifact !== "object" || artifact === null || Array.isArray(artifact)) {
+    return no("wrong_format", "an offer or receipt is an object");
   }
-  if (signed.keyId !== verifier.keyId) {
-    return no("wrong_key", `this was signed by ${signed.keyId}, and we hold ${verifier.keyId}`);
-  }
-
-  let bytes: Uint8Array;
-  let signature: Uint8Array;
-  try {
-    bytes = fromB64url(signed.payload);
-    signature = fromB64url(signed.signature);
-  } catch {
-    return no("bad_encoding", "the payload or the signature is not base64url");
-  }
-  if (bytes.length === 0) return no("bad_encoding", "there is no payload");
-
-  // Signature first. Nothing below this line looks at the contents of an
-  // unauthenticated document, which is the only ordering that makes the
-  // parsing below safe to do at all.
-  if (!verifier.verify(bytes, signature)) {
-    return no("bad_signature", "that signature does not match this payload");
-  }
-  if (digest(bytes) !== signed.digest) {
-    return no("bad_digest", "the stated digest is not the digest of this payload");
+  const envelope = artifact as Record<string, unknown>;
+  if (envelope["format"] !== "jws") {
+    return no(
+      "wrong_format",
+      `this reader verifies the "jws" format, not "${String(envelope["format"])}"`,
+    );
   }
 
+  const opened = openCompact(verifier, envelope["signature"], typ);
+  if (!opened.ok) return no(opened.failure, opened.message);
+  const bytes = opened.jws.payload;
+
+  // Nothing below this line looked at the contents of an unauthenticated
+  // document, which is the only ordering that makes the parsing below safe to
+  // do at all.
   let parsed: unknown;
   try {
     parsed = JSON.parse(Buffer.from(bytes).toString("utf8"));
@@ -270,8 +391,11 @@ function open(
     return no("malformed", "the payload is not an object");
   }
 
-  // The payload must already be canonical. Otherwise two encodings of the same
-  // document have two different digests, and a digest stops being a name.
+  // The payload must already be canonical. Upstream does not require this —
+  // for EIP-712 the schema makes it moot, and for JWS the signature is over
+  // the bytes as sent. Coin requires it because `offerDigest` names an offer
+  // by the digest of those bytes, and two encodings of one document would be
+  // two names for it.
   let recanonical: string;
   try {
     recanonical = canonicalize(parsed as Canonical);
@@ -282,17 +406,31 @@ function open(
     return no("not_canonical", "this payload is signed but not in canonical form");
   }
 
-  const document = parsed as Record<string, unknown>;
-  if (document["v"] !== OFFER_VERSION) {
-    return no("malformed", `this is version ${String(document["v"])}, and we read version ${OFFER_VERSION}`);
-  }
-  if (document["kind"] !== kind) {
-    return no("wrong_kind", `this is a ${String(document["kind"])}, not ${kind === "offer" ? "an offer" : "a receipt"}`);
+  const payload = parsed as Record<string, unknown>;
+  if (payload["version"] !== PAYLOAD_VERSION) {
+    return no(
+      "malformed",
+      `this is version ${String(payload["version"])}, and we read version ${PAYLOAD_VERSION}`,
+    );
   }
 
-  return { ok: true, document, digest: signed.digest };
+  return { ok: true, payload, digest: digest(bytes) };
 }
 
-function no(failure: VerifyFailure, message: string): { ok: false; failure: VerifyFailure; message: string } {
+function readExtras(value: unknown): Record<string, unknown> | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const extras = value as Record<string, unknown>;
+  if (extras["v"] !== PAYLOAD_VERSION) return null;
+  return extras;
+}
+
+function wholeDecimals(value: unknown): boolean {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 30;
+}
+
+function no(
+  failure: VerifyFailure,
+  message: string,
+): { ok: false; failure: VerifyFailure; message: string } {
   return { ok: false, failure, message };
 }

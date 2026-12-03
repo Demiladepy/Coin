@@ -141,6 +141,7 @@ export function main(): void {
     signer: signerFromPem(generateReceiptKey().privateKeyPem),
     shop: SHOP_ACCOUNT,
     domain: DOMAIN,
+    network: shop.network,
     store: new InMemoryStore(50),
   });
 
@@ -175,11 +176,12 @@ export function main(): void {
           amount: 1_800n,
           description: "Rioja Reserva 2021 (wine-rioja-2021)",
         });
-        const { receipt, signed } = receipts.receipt({
+        const settled = receipts.receipt({
           offerDigest: offer.digest,
           relationshipId: status.id,
           agent: status.agent,
           owner: status.owner,
+          resource: `https://${DOMAIN}/orders`,
           action: "pay",
           asset: status.tokenId,
           decimals: status.decimals,
@@ -193,8 +195,11 @@ export function main(): void {
         });
         res.json({
           note: "Real signatures over a relationship that is a variable. No money moved.",
-          offer: { document: offer.offer, signed: offer.signed },
-          receipt: { document: receipt, signed },
+          verify:
+            "Both are x402 offer-receipt artifacts. Check them with @x402/extensions/offer-receipt against /.well-known/did.json.",
+          offerDigest: offer.digest,
+          offer: { payload: offer.payload, artifact: offer.artifact },
+          receipt: { payload: settled.payload, artifact: settled.artifact },
         });
       });
     },
