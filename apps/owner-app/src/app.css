@@ -760,3 +760,86 @@ button.group__row:hover {
   text-align: center;
   text-wrap: pretty;
 }
+
+/* ---------------------------------------------------------------------------
+   Which source is live, and what a write is doing.
+
+   Both sit above every screen and neither is dismissible. The first is the
+   app's honesty about whether anything here is real; the second is the only
+   place the owner learns that a transaction is in flight. Hiding either would
+   be hiding the thing that matters most.
+   --------------------------------------------------------------------------- */
+
+.srcbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block-end: var(--space-5);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  font-size: var(--text-sm);
+  color: var(--ink-muted);
+}
+.srcbar__text { flex: 1; min-inline-size: 0; }
+.srcbar strong { color: var(--ink); font-weight: 620; }
+.srcbar a { color: var(--blue); text-decoration: none; font-weight: 550; }
+.srcbar a:hover { text-decoration: underline; }
+.srcbar__dot {
+  flex: none;
+  inline-size: 0.4375rem;
+  block-size: 0.4375rem;
+  border-radius: var(--r-pill);
+  background: var(--ink-faint);
+}
+.srcbar--chain .srcbar__dot { background: var(--live); }
+.srcbar--waiting .srcbar__dot { background: var(--expiring); }
+.srcbar--demo { border-style: dashed; }
+.srcbar__err { color: var(--red); }
+.srcbar__acct { flex: none; color: var(--ink-faint); }
+
+.srcbar__btn {
+  flex: none;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-xs);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+.srcbar__btn:hover { background: var(--surface-hover); }
+
+.pendbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block-end: var(--space-5);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--r-sm);
+  font-size: var(--text-sm);
+}
+.pendbar strong { font-weight: 620; }
+.pendbar a { color: inherit; font-weight: 550; }
+.pendbar--busy { background: var(--blue-soft); color: #1e40af; }
+.pendbar--done { background: var(--surface); color: var(--ink-muted); }
+.pendbar--done strong { color: var(--ink); }
+.pendbar--failed { background: var(--red-soft); color: #9c2317; }
+
+.pendbar__spin {
+  flex: none;
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+  border: 2px solid currentColor;
+  border-block-start-color: transparent;
+  border-radius: var(--r-pill);
+  opacity: 0.7;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pendbar__spin { animation: spin 700ms linear infinite; }
+  @keyframes spin { to { transform: rotate(1turn); } }
+}

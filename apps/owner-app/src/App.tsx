@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { useStore } from "./data/store.js";
+import { PendingBar, SourceBar } from "./components/SourceBar.js";
+import { type Relationship, useStore } from "./data/index.js";
 import { Dashboard } from "./screens/Dashboard.js";
 import { RelationshipScreen } from "./screens/RelationshipScreen.js";
 import { Setup } from "./screens/Setup.js";
@@ -14,20 +15,35 @@ export function App() {
   const store = useStore();
   const [route, setRoute] = useState<Route>({ name: "list" });
 
-  const open = route.name === "one"
-    ? store.relationships.find((r) => r.status.id === route.id)
-    : undefined;
+  const open: Relationship | undefined =
+    route.name === "one"
+      ? store.relationships.find((r) => r.status.id === route.id)
+      : undefined;
+
+  // On chain the owner is whoever's wallet is connected. Falling back to the
+  // demo constant would put someone else's account on a consent document.
+  const ownerAccount = store.wallet.kind === "connected" ? store.wallet.account : OWNER;
 
   return (
     <main className="shell">
+      <SourceBar store={store} />
+      <PendingBar store={store} />
       {route.name === "new" ? (
         <Setup
-          ownerAccount={OWNER}
+          ownerAccount={ownerAccount}
           agentAccount={AGENT}
+          createBlocked={
+            store.source === "chain"
+              ? "Creating on chain is not wired yet: the relationship commits a consent anchor, and setup has no Verify & Access proof to anchor. Everything above is the real terms document and the real policy."
+              : undefined
+          }
           onCancel={() => setRoute({ name: "list" })}
           onCreate={(draft) => {
             const id = store.create(draft);
-            setRoute({ name: "one", id });
+            // `null` means this source cannot create one — on chain, because
+            // setup has no consent anchor to commit yet. Stay on the list
+            // rather than navigate to a relationship that does not exist.
+            setRoute(id === null ? { name: "list" } : { name: "one", id });
           }}
         />
       ) : open !== undefined ? (

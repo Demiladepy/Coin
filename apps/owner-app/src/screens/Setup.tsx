@@ -6,6 +6,15 @@ export interface SetupProps {
   readonly agentAccount: string;
   readonly ownerAccount: string;
   readonly onCancel: () => void;
+  /**
+   * Why this source cannot create a relationship, when it cannot.
+   *
+   * On chain that is the honest answer today: `create` commits a consent anchor
+   * and a policy hash, and until setup runs Verify & Access there is nothing
+   * truthful to anchor — see docs/01-findings.md #6. The wizard stays walkable
+   * so the terms can still be read and filmed; only the last button stops.
+   */
+  readonly createBlocked?: string | undefined;
   readonly onCreate: (draft: {
     shopDomain: string;
     shopName: string;
@@ -51,7 +60,13 @@ const STEPS = 5;
  * the sentence the owner is agreeing to, written out, because that is what
  * their consent commits to — not a hash.
  */
-export function Setup({ agentAccount, ownerAccount, onCancel, onCreate }: SetupProps) {
+export function Setup({
+  agentAccount,
+  ownerAccount,
+  onCancel,
+  onCreate,
+  createBlocked,
+}: SetupProps) {
   const [step, setStep] = useState(0);
   const [shopDomain, setShopDomain] = useState("vinoteca.example");
   const [shopAccount, setShopAccount] = useState("4FmiTW2L4RvCsSVTjFAavYvrgnPLGNj43eiwPYmbhNqtAcMbWW");
@@ -117,11 +132,16 @@ export function Setup({ agentAccount, ownerAccount, onCancel, onCreate }: SetupP
     });
   }, [onCreate, shopDomain, shopAccount, agentAccount, capMajor, periodDays, leaseHours, categories]);
 
+  const blocked = createBlocked !== undefined && createBlocked !== "";
+
   const advance = useCallback(() => {
     if (!canContinue) return;
+    // The keyboard path has to honour the block too, or Enter would do what the
+    // disabled button refuses.
+    if (step === STEPS - 1 && blocked) return;
     if (step === STEPS - 1) submit();
     else setStep((s) => s + 1);
-  }, [canContinue, step, submit]);
+  }, [blocked, canContinue, step, submit]);
 
   const back = useCallback(() => {
     if (step === 0) onCancel();
@@ -323,14 +343,18 @@ export function Setup({ agentAccount, ownerAccount, onCancel, onCreate }: SetupP
         <button
           type="button"
           className="btn btn--primary btn--wide"
-          disabled={!canContinue}
+          disabled={!canContinue || (step === STEPS - 1 && blocked)}
           onClick={advance}
         >
           <span>{step === STEPS - 1 ? `Send this to ${shopDomain}` : "Continue"}</span>
           <span className="key">Enter</span>
         </button>
         {step === STEPS - 1 ? (
-          <p className="note">Nothing is live until the shop accepts it. Both of you sign the same terms.</p>
+          <p className="note">
+            {blocked
+              ? createBlocked
+              : "Nothing is live until the shop accepts it. Both of you sign the same terms."}
+          </p>
         ) : null}
       </div>
     </>

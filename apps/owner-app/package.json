@@ -13,8 +13,11 @@
   "dependencies": {
     "@coin/authority": "workspace:*",
     "@coin/owner": "workspace:*",
+    "@concordium/browser-wallet-api-helpers": "^3.3.0",
     "react": "^19",
-    "react-dom": "^19"
+    "react-dom": "^19",
+    "@coin/contract-client": "workspace:*",
+    "@concordium/web-sdk": "12.1.0"
   },
   "devDependencies": {
     "@types/react": "^19",

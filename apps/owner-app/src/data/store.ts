@@ -168,7 +168,24 @@ const SEEDS: Seed[] = [
   },
 ];
 
-export interface Store {
+/**
+ * What a write is doing right now.
+ *
+ * The demo store goes straight to `done`, because nothing has to be signed or
+ * finalized. The chain store passes through `signing` and `finalizing`, and the
+ * screens render the same states for both — so the demo rehearses the real
+ * flow's shape instead of pretending writes are instant.
+ */
+export type Pending =
+  | { readonly kind: "idle" }
+  /** Waiting for the owner at their wallet. */
+  | { readonly kind: "signing"; readonly what: string }
+  /** Signed and submitted; waiting for the chain. */
+  | { readonly kind: "finalizing"; readonly what: string; readonly hash: string }
+  | { readonly kind: "done"; readonly what: string; readonly hash: string | null }
+  | { readonly kind: "failed"; readonly what: string; readonly error: string };
+
+export interface DemoStore {
   readonly relationships: readonly Relationship[];
   readonly now: Date;
   /** The owner taps Stop. Terminal: nothing brings it back. */
@@ -191,7 +208,7 @@ export interface Store {
   }): bigint;
 }
 
-export function useStore(): Store {
+export function useDemoStore(): DemoStore {
   const [relationships, setRelationships] = useState<readonly Relationship[]>(() => SEEDS.map(build));
   const [now, setNow] = useState(() => new Date());
   const [nextId, setNextId] = useState(9n);
@@ -254,7 +271,7 @@ export function useStore(): Store {
     );
   }, []);
 
-  const create = useCallback<Store["create"]>(
+  const create = useCallback<DemoStore["create"]>(
     (draft) => {
       const id = nextId;
       setNextId((n) => n + 1n);

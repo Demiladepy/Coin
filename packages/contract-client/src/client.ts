@@ -21,8 +21,9 @@ import {
 } from "@concordium/web-sdk";
 import type { RelationshipStatus, SpendRecord } from "@coin/authority";
 import { decodeStatusResponse } from "./decode.js";
+import { CONTRACT_NAME } from "./names.js";
 
-export const CONTRACT_NAME = "coin_relationships";
+export { CONTRACT_NAME };
 
 export class CoinContractError extends Error {}
 
