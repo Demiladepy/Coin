@@ -137,6 +137,15 @@ export interface ReceiptDraft {
   readonly policyHash: string;
   readonly settlementTx: string;
   readonly recordTx: string | null;
+  /**
+   * When the sale settled. Defaults to now.
+   *
+   * The shop's own clock either way — it is signing the document, so it could
+   * write any time it liked. Explicit here because a settlement and the
+   * receipt for it are not always the same instant, and a receipt that claims
+   * they were is a small lie nobody needs.
+   */
+  readonly settledAt?: Date;
 }
 
 /** An offer must not outlive the 402 that carried it by much. */
@@ -221,7 +230,7 @@ export class ReceiptBook {
       policyHash: draft.policyHash,
       settlementTx: draft.settlementTx,
       recordTx: draft.recordTx,
-      settledAt: now.toISOString(),
+      settledAt: (draft.settledAt ?? now).toISOString(),
     };
     const signed = signReceipt(this.config.signer, receipt);
     this.store.rememberReceipt(receipt, signed);

@@ -111,6 +111,9 @@ importers:
       '@coin/receipts':
         specifier: workspace:*
         version: link:../../packages/receipts
+      '@coin/reputation':
+        specifier: workspace:*
+        version: link:../../packages/reputation
       '@coin/shop':
         specifier: workspace:*
         version: link:../../packages/shop
@@ -183,6 +186,15 @@ importers:
       '@coin/authority':
         specifier: workspace:*
         version: link:../authority
+
+  packages/reputation:
+    dependencies:
+      '@coin/authority':
+        specifier: workspace:*
+        version: link:../authority
+      '@coin/receipts':
+        specifier: workspace:*
+        version: link:../receipts
 
   packages/shop:
     dependencies:

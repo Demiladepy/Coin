@@ -356,3 +356,143 @@ describe("the receipt routes", () => {
     await request(app).get("/coin/receipts").expect(404);
   });
 });
+
+describe("the standing route", () => {
+  const mine = generateReceiptKey();
+  const other = generateReceiptKey();
+
+  function build() {
+    const receipts = new ReceiptBook({
+      signer: signerFromPem(mine.privateKeyPem),
+      shop: shop.account,
+      domain: shop.domain,
+      store: new InMemoryStore(10),
+    });
+    const theirs = new ReceiptBook({
+      signer: signerFromPem(other.privateKeyPem),
+      shop: "panaderia-account",
+      domain: "panaderia.example",
+      store: new InMemoryStore(10),
+    });
+    const app = createApp({
+      shop,
+      deps: deps(),
+      secret: SECRET,
+      receipts,
+      knownShopKeys: new Map([["panaderia.example", other.publicKeyJwk]]),
+    });
+    return { app, receipts, theirs };
+  }
+
+  function receiptFrom(book: ReceiptBook, at: Date, tx: string) {
+    const offer = book.offer({
+      resource: "https://example/orders",
+      asset: "EURR",
+      decimals: 2,
+      amount: 900n,
+      description: "Olive oil",
+    });
+    return book.receipt({
+      offerDigest: offer.digest,
+      relationshipId: 7n,
+      agent: AGENT,
+      owner: OWNER,
+      action: "pay",
+      asset: "EURR",
+      decimals: 2,
+      amount: 900n,
+      remaining: 5_100n,
+      cap: 6_000n,
+      periodEnd: new Date("2026-12-31T00:00:00.000Z"),
+      policyHash: "b".repeat(64),
+      settlementTx: tx,
+      recordTx: null,
+      settledAt: at,
+    });
+  }
+
+  it("asks for the agent before anything else", async () => {
+    const { app } = build();
+    await request(app).post("/coin/standing").send({ receipts: [] }).expect(400);
+  });
+
+  it("reads an agent that shows nothing as unknown", async () => {
+    const { app } = build();
+    const response = await request(app).post("/coin/standing").send({ agent: AGENT }).expect(200);
+    expect(response.body.reading).toBe("unknown");
+    expect(response.body.signals).toContain("no_evidence");
+  });
+
+  it("tells the shop when the only evidence is its own", async () => {
+    const { app, receipts } = build();
+    const a = receiptFrom(receipts, new Date("2026-12-01T09:00:00Z"), "tx-1");
+    const b = receiptFrom(receipts, new Date("2026-12-05T09:00:00Z"), "tx-2");
+    const response = await request(app)
+      .post("/coin/standing")
+      .send({
+        agent: AGENT,
+        receipts: [
+          { signed: a.signed, domain: shop.domain },
+          { signed: b.signed, domain: shop.domain },
+        ],
+      })
+      .expect(200);
+
+    expect(response.body.verified).toBe(2);
+    expect(response.body.signals).toContain("only_my_own_receipts");
+    expect(response.body.reading).toBe("thin");
+  });
+
+  it("reads two shops over time as established", async () => {
+    const { app, receipts, theirs } = build();
+    const a = receiptFrom(receipts, new Date("2026-12-01T09:00:00Z"), "tx-1");
+    const b = receiptFrom(theirs, new Date("2026-12-05T09:00:00Z"), "tx-2");
+    const response = await request(app)
+      .post("/coin/standing")
+      .send({
+        agent: AGENT,
+        receipts: [
+          { signed: a.signed, domain: shop.domain },
+          { signed: b.signed, domain: "panaderia.example" },
+        ],
+      })
+      .expect(200);
+
+    expect(response.body.verified).toBe(2);
+    expect(response.body.reading).toBe("established");
+    expect(response.body.settled).toEqual({ EURR: "1800" });
+  });
+
+  it("discards a receipt from a shop whose key it does not hold", async () => {
+    const stranger = new ReceiptBook({
+      signer: signerFromPem(generateReceiptKey().privateKeyPem),
+      shop: "stranger-account",
+      domain: "stranger.example",
+      store: new InMemoryStore(10),
+    });
+    const { app } = build();
+    const a = receiptFrom(stranger, new Date("2026-12-01T09:00:00Z"), "tx-9");
+    const response = await request(app)
+      .post("/coin/standing")
+      .send({ agent: AGENT, receipts: [{ signed: a.signed, domain: "stranger.example" }] })
+      .expect(200);
+
+    expect(response.body.verified).toBe(0);
+    expect(response.body.rejected[0].reason).toBe("no_key_for_domain");
+  });
+
+  it("ignores junk in the receipts array instead of failing the request", async () => {
+    const { app } = build();
+    const response = await request(app)
+      .post("/coin/standing")
+      .send({ agent: AGENT, receipts: [null, 7, "x", {}, { domain: "a.example" }] })
+      .expect(200);
+    expect(response.body.verified).toBe(0);
+    expect(response.body.reading).toBe("unknown");
+  });
+
+  it("is not served at all by a shop that signs nothing", async () => {
+    const app = createApp({ shop, deps: deps(), secret: SECRET });
+    await request(app).post("/coin/standing").send({ agent: AGENT }).expect(404);
+  });
+});

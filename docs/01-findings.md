@@ -455,6 +455,50 @@ The new fixtures are generated: `AccountAddress.fromBuffer(new Uint8Array(32).fi
 gives a real, checksummed, obviously-fake address. Used in
 `contract-client/test/keys.test.ts` and `owner-service/src/dev.ts`.
 
+### 18. Reputation does not need a reputation service
+
+The obvious shape for agent reputation is a service that watches every agent
+and sells a number. It is also the wrong shape three times over: it is a new
+trusted party, a new thing to game, and a new database holding every agent's
+purchase history in one place.
+
+Coin already has two kinds of checkable fact and does not need a third party to
+hold either:
+
+- **Relationships on a public contract.** Anyone with the contract address and
+  a pair of accounts can read whether authority exists, is live, and how much
+  of its budget is gone. No permission, nothing to ask for.
+- **Receipts signed by shops**, each shop publishing its own key at its own
+  domain.
+
+So `@coin/reputation` reads **standing**, not a score: the agent shows what it
+chooses, and the reader verifies every signature itself, reads the chain
+itself, and reaches its own conclusion. The output is facts plus named signals
+plus a line of plain English per reason — never a number, because a number
+hides the thing the reader needs to weigh.
+
+Four checks in it are the interesting part, and each closes an actual attack:
+
+- A receipt must **name the agent being assessed**, or an agent could borrow
+  somebody else's history wholesale.
+- A receipt's own `domain` must be the domain whose key verified it, or a shop
+  nobody has heard of can be presented under a name everybody has.
+- One settlement counts **once**, however many copies are shown.
+- `only_my_own_receipts`: when the asking shop signed all the evidence itself,
+  the standing says so. Otherwise a shop reads its own history back and mistakes
+  it for corroboration.
+
+And one deliberate restraint: a receipt with no matching relationship on chain
+is a **signal**, not a rejection. A relationship can be revoked long after a
+sale that really happened, so "no relationship" is not evidence of forgery.
+
+**The route is pinned, not fetching.** `/coin/standing` is unauthenticated, and
+a route that builds a URL out of a domain in the request body is a route an
+outsider can aim. The shop reads keys from a pinned map; `HttpsKeyDirectory`
+exists for a reader that controls its own caller, and it refuses plain HTTP —
+a signing key fetched over HTTP means whoever is on the path chooses which
+signatures you believe.
+
 ## Schedule risks
 
 ### S1. Batch 5 cannot all happen. Decide now which parts die.

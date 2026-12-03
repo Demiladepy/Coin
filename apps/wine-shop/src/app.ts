@@ -2,7 +2,8 @@ import express, { type Express, type Request, type Response } from "express";
 import type { CoinAuthorityDeps, RelationshipStatus } from "@coin/authority";
 import { formatAmount } from "@coin/authority";
 import { ACTIONS } from "@coin/policy";
-import type { ReceiptBook } from "@coin/receipts";
+import type { PublicKeyJwk, ReceiptBook } from "@coin/receipts";
+import { PinnedKeyDirectory, assess } from "@coin/reputation";
 import { DecisionLog, coinGuard, type MinimalRequest, type MinimalResponse } from "@coin/shop";
 import { CATALOGUE, type ShopIdentity, buildPaymentOption, findItem } from "./catalogue.js";
 import { decisionsPayload, renderShopPage } from "./page.js";
@@ -32,6 +33,15 @@ export interface WineShopConfig {
   readonly receipts?: ReceiptBook;
   /** True when the receipt key was generated at boot and dies with it. */
   readonly ephemeralReceiptKey?: boolean;
+  /**
+   * Other shops' receipt keys, by domain, for reading an agent's standing.
+   *
+   * Pinned rather than fetched. `/coin/standing` is unauthenticated, and a
+   * route that fetches a URL built from a domain in the request body is a
+   * route an outsider can point at anything. A shop that wants to resolve keys
+   * live can use `HttpsKeyDirectory` from a job it controls instead.
+   */
+  readonly knownShopKeys?: ReadonlyMap<string, PublicKeyJwk>;
   /**
    * Routes added just before the catch-all 404.
    *
@@ -97,6 +107,10 @@ export function createApp(config: WineShopConfig): Express {
   });
 
   /** What the page polls. Also the merchant's audit trail, as JSON. */
+  app.get("/coin/decisions", (_req, res) => {
+    res.json(decisionsPayload(decisions.entries, decisions.counts, config.shop));
+  });
+
   if (config.receipts !== undefined) {
     const book = config.receipts;
 
@@ -142,11 +156,48 @@ export function createApp(config: WineShopConfig): Express {
         receipts: found.map(({ receipt, signed }) => ({ receipt, signed })),
       });
     });
-  }
 
-  app.get("/coin/decisions", (_req, res) => {
-    res.json(decisionsPayload(decisions.entries, decisions.counts, config.shop));
-  });
+    const known = new Map<string, PublicKeyJwk>(config.knownShopKeys ?? []);
+    // Its own key is always known to it.
+    known.set(config.shop.domain, book.publicKey.jwk);
+    const directory = new PinnedKeyDirectory(known);
+
+    /**
+     * An agent's standing, as this shop reads it.
+     *
+     * The agent shows what it chooses; the shop checks every signature itself
+     * and reads the contract itself. The answer is facts and named signals,
+     * never a score — `only_my_own_receipts` among them, which is the shop
+     * being told that the evidence tells it nothing it did not already know.
+     */
+    app.post("/coin/standing", async (req: Request, res: Response) => {
+      const body = req.body as { agent?: unknown; receipts?: unknown } | undefined;
+      const agent = typeof body?.agent === "string" ? body.agent : "";
+      if (agent === "") {
+        res.status(400).json({ error: "name the agent whose standing you are asking about" });
+        return;
+      }
+      const presented = Array.isArray(body?.receipts) ? body.receipts : [];
+      // Shaped here, checked in `assess`. Everything inside is verified there;
+      // this only keeps the wrong shape from getting that far.
+      const shaped = presented.flatMap((entry: unknown) => {
+        if (typeof entry !== "object" || entry === null) return [];
+        const candidate = entry as { signed?: unknown; domain?: unknown };
+        if (typeof candidate.domain !== "string" || typeof candidate.signed !== "object") return [];
+        if (candidate.signed === null) return [];
+        return [{ signed: candidate.signed as never, domain: candidate.domain }];
+      });
+
+      const standing = await assess({
+        agent,
+        presented: shaped,
+        keys: directory,
+        askingDomain: config.shop.domain,
+        resolve: (who, shopAccount) => config.deps.resolve(who, shopAccount),
+      });
+      res.json(standing);
+    });
+  }
 
   app.get("/health", (_req, res) => {
     res.json({ ok: true, shop: config.shop.domain });
