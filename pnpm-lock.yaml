@@ -140,6 +140,12 @@ importers:
         specifier: ^7
         version: 7.3.2
 
+  packages/ap2:
+    dependencies:
+      '@coin/policy':
+        specifier: workspace:*
+        version: link:../policy
+
   packages/authority:
     dependencies:
       '@coin/policy':

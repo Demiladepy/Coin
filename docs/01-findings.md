@@ -499,6 +499,60 @@ exists for a reader that controls its own caller, and it refuses plain HTTP —
 a signing key fetched over HTTP means whoever is on the path chooses which
 signatures you believe.
 
+### 19. AP2's intent mandate has no amount field
+
+I built the importer against AP2's own types rather than a description of them
+(`google-agentic-commerce/ap2`, `samples/go/pkg/ap2/types`, commit
+`61f5de49f47d`), and the field list is the finding:
+
+```go
+type IntentMandate struct {
+    UserCartConfirmationRequired *bool    `json:"user_cart_confirmation_required,omitempty"`
+    NaturalLanguageDescription   string   `json:"natural_language_description"`
+    Merchants                    []string `json:"merchants,omitempty"`
+    SKUs                         []string `json:"skus,omitempty"`
+    RequiresRefundability        *bool    `json:"requires_refundability,omitempty"`
+    IntentExpiry                 string   `json:"intent_expiry"`
+}
+```
+
+There is no cap. No limit, no currency, no amount of any kind. A user who says
+"buy me wine, up to about sixty euros a month" has that sentence stored in
+`natural_language_description` — as prose, which nothing can enforce. The
+spending limit in AP2's *intent* layer is a string.
+
+This is not a criticism of AP2: its cart and payment mandates do carry amounts,
+and its job is to prove a human authorised a specific transaction. But it is
+precisely the gap Coin exists for, and it is now a thing I can show rather than
+assert. **x402 checks nine rules about the transaction; AP2 proves the human
+consented to a cart; neither carries a standing budget that a shop can check
+before it accepts the next payment.**
+
+So the importer's most important output is `notCarried`, and its first entry is
+always the same sentence: the cap in these terms came from the caller, not from
+the mandate. A human who sees "EUR 60 a month" in their AP2 intent and 60.00 on
+their Coin relationship should know those two numbers met through a person.
+
+### 20. AP2 carries money as a float, and converting it is where to be careful
+
+`PaymentCurrencyAmount` is `{ currency string, value float64 }`. Coin's cap is
+an integer of base units, so the importer has to convert, and that conversion
+is the one place in the package where a silent mistake costs real money.
+
+Multiplying is wrong. `1.1 * 100` is `110.00000000000001`, which rounds to the
+right answer by luck; `2.675 * 100` is `267.49999999999994`, which rounds to
+267 when the author meant 268. Nothing in the float tells you which case you
+are in.
+
+`toBaseUnits` therefore reads the number's **decimal text** — the shortest
+string that round-trips to the same double, which is as close to "what the
+author wrote" as survives JSON — and refuses a value with more decimal places
+than the asset has. A human who writes 2.675 against a two-decimal token has
+said something the token cannot express, and the honest answer is to say so
+rather than to pick a direction. Exponent notation is expanded first, because
+`String(1e-7)` is `"1e-7"` and splitting that on `"."` reads it as one whole
+unit.
+
 ## Schedule risks
 
 ### S1. Batch 5 cannot all happen. Decide now which parts die.
