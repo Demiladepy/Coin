@@ -85,6 +85,21 @@ importers:
         specifier: ^7
         version: 7.3.8(@types/node@22.20.7)
 
+  apps/owner-service:
+    dependencies:
+      '@coin/authority':
+        specifier: workspace:*
+        version: link:../../packages/authority
+      '@coin/contract-client':
+        specifier: workspace:*
+        version: link:../../packages/contract-client
+      '@coin/renewer':
+        specifier: workspace:*
+        version: link:../../packages/renewer
+      '@concordium/web-sdk':
+        specifier: 12.1.0
+        version: 12.1.0(@protobuf-ts/runtime-rpc@2.11.1)(cbor2@1.12.0)
+
   apps/wine-shop:
     dependencies:
       '@coin/authority':
@@ -157,6 +172,12 @@ importers:
       '@cedar-policy/cedar-wasm':
         specifier: 4.15.0
         version: 4.15.0
+
+  packages/renewer:
+    dependencies:
+      '@coin/authority':
+        specifier: workspace:*
+        version: link:../authority
 
   packages/shop:
     dependencies:

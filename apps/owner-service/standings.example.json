@@ -1,0 +1,13 @@
+{
+  "_comment": "What the owner told the service it may do. Every field is a ceiling. Keep this file with the key, outside the repository.",
+  "relationships": [
+    {
+      "relationshipId": 1,
+      "leaseSeconds": 86400,
+      "renewWithinSeconds": 21600,
+      "maxRenewals": 30,
+      "until": "2027-01-01T00:00:00Z",
+      "pauseAboveSpentFraction": 0.9
+    }
+  ]
+}

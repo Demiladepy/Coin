@@ -1,5 +1,5 @@
 /**
- * Inline the contract's schema into the owner app.
+ * Inline the contract's schema into @coin/contract-client.
  *
  * The browser wallet takes the module schema as base64 and does the parameter
  * serialization itself, so the app needs the bytes. Fetching them at runtime
@@ -17,7 +17,11 @@ import { fileURLToPath } from "node:url";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const source = join(root, "contracts", "coin-relationships", "concordium-out", "schema.bin");
-const target = join(root, "apps", "owner-app", "src", "chain", "schema.ts");
+// One generated artifact, shared. `@coin/contract-client` exports it from both
+// its node and browser entries, so the owner app, the owner service and the
+// shop all serialize parameters against the same bytes — a schema that drifted
+// between two copies would be a signature over a parameter nobody meant.
+const target = join(root, "packages", "contract-client", "src", "schema.ts");
 
 let bytes;
 try {
@@ -37,12 +41,13 @@ writeFileSync(
 //
 // The module schema, base64. The browser wallet serializes parameters from it,
 // so the app hands it over with every contract update rather than encoding
-// anything itself.
+// anything itself. It decodes with atob, which is in Node and in every
+// browser, so this one module is safe on both sides.
 
 export const MODULE_SCHEMA_BASE64 =
 ${wrapped};
 
-/** The same bytes, for the read client, which wants an ArrayBuffer. */
+/** The same bytes, for the clients that want an ArrayBuffer. */
 export function moduleSchemaBytes(): ArrayBuffer {
   const binary = atob(MODULE_SCHEMA_BASE64);
   const out = new Uint8Array(binary.length);

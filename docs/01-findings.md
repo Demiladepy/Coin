@@ -404,6 +404,57 @@ incoming transaction**. Funding the agent account by transfer first would
 permanently forfeit its faucet claim. The runbook now orders account creation
 around this.
 
+### 16. The renewer's bound is not on the chain, and the service has to say so
+
+`set_renewer` is a narrow grant and the contract enforces it narrowly: that key
+may call `renew` and nothing else. But narrow is not the same as *bounded*. The
+contract can say "this key may renew"; it cannot say "this key may renew nine
+more times, and only until Friday". There is no counter, no deadline, and no
+place to put one.
+
+So the bound lives in the service, in the standing instruction the owner writes
+down — `maxRenewals`, `until`, `pauseAboveSpentFraction`. Which means a
+compromised renewer key with a cooperative process behind it can keep a
+relationship alive for as long as the owner's own machinery lets it.
+
+Three consequences, all of them now in the code:
+
+- **The instruction must be bounded on its face.** `readStanding` refuses an
+  instruction with neither a count nor a deadline, because an always-online key
+  with an unbounded standing authority is the thing this is supposed to stop.
+- **The count has to survive a restart.** An in-memory count is a bound on
+  uptime, which anyone who can restart the process can set to zero. Hence
+  `FileLedger`, and hence its refusal to read a corrupt ledger as "zero
+  renewals so far" — that failure mode hands back the whole quota.
+- **Revocation still wins, and that is the real answer.** The owner's revoke is
+  on the chain and immediate. The renewer cannot stop it, cannot slow it, and
+  takes itself off the list the first time it sees it. The honest claim is not
+  "the renewer is harmless", it is "the renewer can only delay a lapse, and
+  the owner can end it from their phone in one transaction".
+
+Worth saying in the video, because a judge will ask what the always-online key
+can do.
+
+### 17. Every account in our test fixtures was an invalid address
+
+`loadSigner` was the first code in the project to call
+`AccountAddress.fromBase58`, and the first test of it failed with
+`Invalid checksum`. The accounts in the fixtures — `OWNER`, `AGENT`, `SHOP`,
+`SPONSOR` in `packages/shop/test/helpers.ts` and their copies — are
+base58-shaped strings somebody typed, not real addresses. Nothing had ever
+parsed them, so nothing had ever noticed.
+
+That is fine where they are only compared as strings, which is most places: the
+tenth rule's job is to check that two strings match, and it does not care
+whether either is a real account. It is **not** fine as a habit, because the
+moment a test touches real address handling it fails for a reason that has
+nothing to do with the code under test, and the first instinct is to loosen the
+code.
+
+The new fixtures are generated: `AccountAddress.fromBuffer(new Uint8Array(32).fill(n))`
+gives a real, checksummed, obviously-fake address. Used in
+`contract-client/test/keys.test.ts` and `owner-service/src/dev.ts`.
+
 ## Schedule risks
 
 ### S1. Batch 5 cannot all happen. Decide now which parts die.

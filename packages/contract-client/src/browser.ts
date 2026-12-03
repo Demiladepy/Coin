@@ -20,3 +20,9 @@ export {
 } from "./decode.js";
 
 export { CONTRACT_NAME } from "./names.js";
+
+export {
+  MODULE_SCHEMA_BASE64,
+  MODULE_SCHEMA_BYTE_LENGTH,
+  moduleSchemaBytes,
+} from "./schema.js";

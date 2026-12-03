@@ -1,0 +1,19 @@
+{
+  "name": "@coin/owner-service",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "test": "vitest run --passWithNoTests",
+    "start": "tsc -p tsconfig.json && node dist/main.js",
+    "dev": "tsc -p tsconfig.json && node dist/main.js --dev"
+  },
+  "dependencies": {
+    "@coin/authority": "workspace:*",
+    "@coin/contract-client": "workspace:*",
+    "@coin/renewer": "workspace:*",
+    "@concordium/web-sdk": "12.1.0"
+  }
+}
