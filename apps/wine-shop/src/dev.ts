@@ -1,0 +1,165 @@
+import type { CoinAuthorityDeps, RelationshipStatus, SpendRecord } from "@coin/authority";
+import type { CoinTerms } from "@coin/policy";
+import { WINE_SHOP_POLICY, domainHash, policyHash } from "@coin/policy";
+import { DecisionLog, issueActionToken } from "@coin/shop";
+import { createApp } from "./app.js";
+import type { ShopIdentity } from "./catalogue.js";
+
+/**
+ * # The shop with no chain
+ *
+ * Runs the real app, the real guard and the real policy against an in-memory
+ * relationship, so the non-payment half of the demo works with no node, no
+ * keys and no facilitator. `.env.example` has promised this as `COIN_MODE=dev`
+ * since the first commit; this is it.
+ *
+ * What is real here: the Cedar policy, the terms hash, the action tokens, the
+ * tenth rule's policy and liveness checks, every refusal message, and the
+ * decision feed on the page.
+ *
+ * What is not: the relationship is held in a variable instead of on chain, and
+ * `/orders` cannot take money because there is no facilitator — it answers 503
+ * and says so. **Never use this for the submission demo.** The point of Coin is
+ * that the enforcement is outside the agent and on a chain; a demo of it
+ * against a variable would be a demo of nothing.
+ */
+
+const SHOP_ACCOUNT = "4FmiTW2L4RvCsSVTjFAavYvrgnPLGNj43eiwPYmbhNqtAcMbWW";
+const AGENT_ACCOUNT = "3kBx2h5Y2veb4hZvAE2c1Zr6DYJwWbPr9xQJJBPWyFnXHF9UuN";
+const OWNER_ACCOUNT = "2wkBET2rRgE8pahuaczxKbmv7ciehqsne57F9gtzf1PVdr2VP3";
+const DOMAIN = "vinoteca.example";
+const SECRET = "dev-only-shop-secret-at-least-32-characters-long";
+
+export function devTerms(): CoinTerms {
+  return {
+    version: 1,
+    salt: "d".repeat(64),
+    statement: "EUR 60 a month at vinoteca.example, groceries and wine only.",
+    owner: OWNER_ACCOUNT,
+    agent: AGENT_ACCOUNT,
+    shop: { account: SHOP_ACCOUNT, domain: DOMAIN },
+    token: { id: "EURR", decimals: 2 },
+    cap: "6000",
+    periodSeconds: 30 * 24 * 60 * 60,
+    leaseSeconds: 24 * 60 * 60,
+    cedarPolicy: WINE_SHOP_POLICY,
+  };
+}
+
+export function devStatus(now: Date = new Date()): RelationshipStatus {
+  const terms = devTerms();
+  return {
+    id: 7n,
+    live: true,
+    reason: "Live",
+    state: "Active",
+    owner: OWNER_ACCOUNT,
+    renewer: null,
+    agent: AGENT_ACCOUNT,
+    shop: SHOP_ACCOUNT,
+    facilitator: null,
+    shopDomainHash: domainHash(DOMAIN),
+    policyHash: policyHash(terms),
+    tokenId: "EURR",
+    decimals: 2,
+    cap: 6_000n,
+    spentThisPeriod: 1_800n,
+    remaining: 4_200n,
+    periodStart: new Date(now.getTime() - 10 * 24 * 60 * 60 * 1000),
+    periodEnd: new Date(now.getTime() + 20 * 24 * 60 * 60 * 1000),
+    // A duration from now, never a fixed date. See docs/01-findings.md #14 for
+    // what a hard-coded expiry did to the test suite two days after it was
+    // written.
+    leaseExpiry: new Date(now.getTime() + 24 * 60 * 60 * 1000),
+    now,
+    settledCount: 1n,
+    totalSettled: 1_800n,
+  };
+}
+
+/** An in-memory world that the real guard cannot tell from a chain. */
+export function devWorld() {
+  let status: RelationshipStatus | null = devStatus();
+  const spends: SpendRecord[] = [];
+  const deps: CoinAuthorityDeps = {
+    async resolve(agent, shop) {
+      if (status === null) return null;
+      if (agent !== status.agent || shop !== status.shop) return null;
+      // Re-stamp `now` on every read, so a lease genuinely lapses while the
+      // process is running rather than being frozen at startup.
+      return { ...status, now: new Date() };
+    },
+    async isAgentActive() {
+      return true;
+    },
+    async loadTerms() {
+      return devTerms();
+    },
+  };
+  return {
+    deps,
+    spends,
+    recorder: {
+      async recordSpend(record: SpendRecord) {
+        spends.push(record);
+        if (status !== null) {
+          const spent = status.spentThisPeriod + record.amount;
+          status = {
+            ...status,
+            spentThisPeriod: spent,
+            remaining: status.cap > spent ? status.cap - spent : 0n,
+            settledCount: status.settledCount + 1n,
+            totalSettled: status.totalSettled + record.amount,
+          };
+        }
+        return { transactionHash: "dev-no-chain", remaining: status?.remaining ?? 0n };
+      },
+    },
+    /** Model the owner pressing Stop, so a refusal can be shown live. */
+    revoke() {
+      if (status !== null) {
+        status = { ...status, live: false, state: "Revoked", reason: "RevokedByOwner" };
+      }
+    },
+  };
+}
+
+export function main(): void {
+  const shop: ShopIdentity = {
+    account: SHOP_ACCOUNT,
+    domain: DOMAIN,
+    asset: "EURR",
+    assetDecimals: 2,
+    network: "ccd:4221332d34e1694168c2a0c0b3fd0f27",
+  };
+  const world = devWorld();
+  const decisions = new DecisionLog(60);
+  const app = createApp({ shop, deps: world.deps, secret: SECRET, decisions });
+
+  // Dev-only: lets the demo show a live refusal without a wallet.
+  app.post("/dev/revoke", (_req, res) => {
+    world.revoke();
+    res.json({ revoked: true, note: "the owner has withdrawn authority; try the routes again" });
+  });
+
+  const token = issueActionToken(SECRET, {
+    relationshipId: 7n,
+    agent: AGENT_ACCOUNT,
+    shop: SHOP_ACCOUNT,
+    leaseExpiry: devStatus().leaseExpiry,
+  });
+
+  const port = Number(process.env["WINE_SHOP_PORT"] ?? 4021);
+  app.listen(port, () => {
+    const base = `http://localhost:${port}`;
+    console.log(`\n[coin] DEV MODE — no chain, no keys, no facilitator.`);
+    console.log(`[coin] The policy, the terms hash and every refusal are real.`);
+    console.log(`[coin] The relationship is a variable. Do not demo this.\n`);
+    console.log(`  The shop's own view   ${base}/`);
+    console.log(`  Allowed action        curl -H "authorization: Bearer ${token}" ${base}/orders`);
+    console.log(`  Refused action        curl -X POST -H "authorization: Bearer ${token}" ${base}/orders/ord_1/address`);
+    console.log(`  No token at all       curl ${base}/orders`);
+    console.log(`  Then stop the agent   curl -X POST ${base}/dev/revoke`);
+    console.log(`\n  Watch ${base}/ while you run those.\n`);
+  });
+}

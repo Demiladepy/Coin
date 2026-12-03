@@ -3,7 +3,7 @@ import type { RouteConfig } from "@x402/core/http";
 import { paymentMiddleware, x402ResourceServer } from "@x402/express";
 import { ExactConcordiumScheme } from "@x402/concordium/exact/server";
 import type { CoinAuthorityDeps, ReconciliationGap, SpendRecorder } from "@coin/authority";
-import { createCoinExtension, issueActionToken } from "@coin/shop";
+import { DecisionLog, createCoinExtension, issueActionToken } from "@coin/shop";
 import { createApp } from "./app.js";
 import type { ShopIdentity } from "./catalogue.js";
 import { CATALOGUE, buildPaymentOption } from "./catalogue.js";
@@ -37,9 +37,14 @@ export function buildServer(options: BuildOptions) {
   const shop: ShopIdentity = {
     account: required("WINE_SHOP_ACCOUNT"),
     domain: process.env["WINE_SHOP_DOMAIN"] ?? "vinoteca.example",
-    asset: process.env["WINE_SHOP_ASSET"] ?? "EURR",
+    asset: process.env["COIN_ASSET"] ?? process.env["WINE_SHOP_ASSET"] ?? "EURR",
+    // 6 for native CCD, token-dependent for a PLT. The demo's terms use 2.
+    assetDecimals: Number(process.env["COIN_ASSET_DECIMALS"] ?? 2),
     network: (process.env["COIN_NETWORK"] ?? "ccd:4221332d34e1694168c2a0c0b3fd0f27") as `${string}:${string}`,
   };
+  if (!Number.isInteger(shop.assetDecimals) || shop.assetDecimals < 0 || shop.assetDecimals > 30) {
+    throw new Error(`COIN_ASSET_DECIMALS must be an integer 0-30, got ${String(shop.assetDecimals)}`);
+  }
   const secret = required("WINE_SHOP_TOKEN_SECRET");
   const contractAddress = required("COIN_CONTRACT");
 
@@ -53,10 +58,15 @@ export function buildServer(options: BuildOptions) {
   });
 
   const gaps: ReconciliationGap[] = [];
+  // One log, two surfaces. The page shows a refused payment and a refused
+  // action in the same feed because to a merchant they are the same event:
+  // this shop said no, and here is why.
+  const decisions = new DecisionLog(60);
   const coin = createCoinExtension({
     deps: options.deps,
     recorder: options.recorder,
     contractAddress,
+    onDecision: decisions.observer,
     // Coin's thesis is failing closed. An unrecorded spend means the cap is
     // wrong, so the shop does not fulfil and the payment is reconciled by hand.
     onUnrecordedSpend: "fail-closed",
@@ -97,10 +107,12 @@ export function buildServer(options: BuildOptions) {
     shop,
     deps: options.deps,
     secret,
+    decisions,
+    contractAddress,
     paymentMiddleware: paymentMiddleware(routes, server),
   });
 
-  return { app, shop, gaps };
+  return { app, shop, gaps, decisions };
 }
 
 export function main(options: BuildOptions): void {
@@ -109,5 +121,6 @@ export function main(options: BuildOptions): void {
   app.listen(port, () => {
     console.log(`[coin] wine shop for ${shop.domain} listening on ${port}`);
     console.log(`[coin] the tenth rule is registered as an x402 extension`);
+    console.log(`[coin] the shop's own view of what it allowed: http://localhost:${port}/`);
   });
 }

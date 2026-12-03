@@ -39,6 +39,15 @@ export interface ShopIdentity {
   readonly domain: string;
   /** Registered PLT symbol, or `"CCD"`. */
   readonly asset: string;
+  /**
+   * The asset's decimals: 6 for CCD, token-dependent for a PLT.
+   *
+   * Carried here rather than looked up, because every price on the shop's own
+   * page is rendered from it and a page should not need a chain round-trip to
+   * print a number. The authoritative copy is still the relationship's terms,
+   * which is what the cap is enforced against.
+   */
+  readonly assetDecimals: number;
   readonly network: `${string}:${string}`;
 }
 

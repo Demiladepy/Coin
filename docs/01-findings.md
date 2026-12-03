@@ -372,6 +372,38 @@ clock and is immune.
 
 ---
 
+## 15. The demo was never blocked on a stablecoin, and I said it was
+
+**Found:** 3 Dec, reading `@x402/concordium`'s own README while writing the
+errands runbook.
+
+For two days I reported "testnet EURR/USDR" as a blocker, because the plan
+named a PLT and the PLT issuance route is a form that a human at Concordium
+answers by hand. With six days left, a dependency on someone else's inbox is
+the kind of thing that sinks a submission.
+
+It was never a dependency. `@x402/concordium` supports **native CCD** as a
+payment asset — `price: { amount: "10000000", asset: "CCD" }`, six decimals —
+and the contract already carries the asset as `token_id: String` plus
+`decimals: u8`, with CCD named in its own comment. The faucet gives 2000 CCD per
+account. The entire five-step gate can run on faucet CCD today.
+
+I had read the plan's choice of asset as a constraint rather than as a choice.
+
+**What it costs to demo in CCD, stated rather than hidden:** finding #1's
+resolution leans on the agent holding no CCD, so it cannot pay its own fees and
+every payment must be sponsored. With CCD as the spending asset that is no
+longer true *outside* x402 — inside the `exact` scheme it still holds, because
+Concordium's scheme is sponsored-only and the client never broadcasts. A PLT
+restores the structural version. So: chase the PLT, ship on CCD, and say which
+one the demo used.
+
+**Also found in the same README, and it would have cost us an account:** the
+testnet faucet works **once per account, and only before that account has any
+incoming transaction**. Funding the agent account by transfer first would
+permanently forfeit its faucet claim. The runbook now orders account creation
+around this.
+
 ## Schedule risks
 
 ### S1. Batch 5 cannot all happen. Decide now which parts die.

@@ -19,6 +19,7 @@ const shop = {
   account: SHOP,
   domain: DOMAIN,
   asset: "EURR",
+  assetDecimals: 2,
   network: "ccd:4221332d34e1694168c2a0c0b3fd0f27" as const,
 };
 

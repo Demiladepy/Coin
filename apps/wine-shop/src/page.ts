@@ -1,0 +1,382 @@
+import type { CoinDecision } from "@coin/shop";
+import { CATALOGUE, type Item, type ShopIdentity } from "./catalogue.js";
+
+/**
+ * # The shop's face
+ *
+ * The owner app answers "what may my agent do". This answers the other half,
+ * and it is the half a merchant cares about: **what did this shop allow, and
+ * what did it refuse, and why.**
+ *
+ * It exists because of how the demo reads without it. The refusal at 1:15 is
+ * the most important second in the video, and until now it happened in a `curl`
+ * response — a 403 and some JSON. The check is the product; it should be
+ * visible.
+ *
+ * Deliberately server-rendered with inline CSS and about thirty lines of
+ * script. No bundler, no framework, no build step: the shop stays one process
+ * that `node dist/index.js` starts, which is what makes it demoable on a
+ * conference connection.
+ *
+ * The design language is the owner app's, because a shop and an owner looking
+ * at the same relationship should not look like two products.
+ */
+
+export interface ShopPageModel {
+  readonly shop: ShopIdentity;
+  /** `<index>,<subindex>`, or null when the shop is running without a chain. */
+  readonly contractAddress: string | null;
+  readonly decisions: readonly CoinDecision[];
+  readonly counts: { readonly allowed: number; readonly refused: number };
+  /** Whether a facilitator is configured, i.e. whether `/orders` can take money. */
+  readonly live: boolean;
+}
+
+export function renderShopPage(model: ShopPageModel): string {
+  const { shop } = model;
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(shop.domain)} — an x402 shop that checks the tenth rule</title>
+<style>${CSS}</style>
+</head>
+<body>
+<header class="bar">
+  <div class="bar__in">
+    <span class="brand"><span class="brand__mark"></span>${esc(shop.domain)}</span>
+    <span class="bar__right">
+      <span class="chip chip--${model.live ? "live" : "idle"}">
+        <span class="dot dot--${model.live ? "live" : "idle"}"></span>
+        ${model.live ? "Taking payments" : "No facilitator configured"}
+      </span>
+    </span>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <p class="eyebrow">x402 · exact · Concordium</p>
+    <h1>This shop checks the tenth rule.</h1>
+    <p class="lede">
+      x402's facilitator checks nine rules, all of them about the transaction.
+      None of them asks whether the agent is <em>allowed</em> to be spending
+      here. This shop asks that — before it verifies, again before the money
+      moves, and on actions that involve no money at all.
+    </p>
+    <dl class="facts">
+      <div><dt>Receives at</dt><dd class="mono">${esc(shop.account)}</dd></div>
+      <div><dt>Asset</dt><dd>${esc(shop.asset)}</dd></div>
+      <div><dt>Network</dt><dd class="mono">${esc(shop.network)}</dd></div>
+      <div><dt>Relationships</dt><dd class="mono">${
+        model.contractAddress === null
+          ? "<span class='muted'>no contract configured</span>"
+          : esc(model.contractAddress)
+      }</dd></div>
+    </dl>
+  </section>
+
+  <div class="cols">
+    <section class="col">
+      <div class="col__head">
+        <h2>At the door</h2>
+        <p class="tally">
+          <span class="tally__n tally__n--ok" id="n-allowed">${model.counts.allowed}</span> allowed
+          <span class="tally__sep">·</span>
+          <span class="tally__n tally__n--no" id="n-refused">${model.counts.refused}</span> refused
+        </p>
+      </div>
+      <p class="hint">Every authority decision this shop has made, newest first. Live.</p>
+      <div id="feed" class="feed">${renderFeed(model.decisions, shop)}</div>
+    </section>
+
+    <section class="col">
+      <div class="col__head"><h2>What is for sale</h2></div>
+      <p class="hint">
+        Two of these exist to be refused: one is inside the allowed categories
+        but far over a monthly cap, the other is inside the cap but a category
+        the owner never agreed to.
+      </p>
+      <div class="group">${CATALOGUE.map((i) => renderItem(i, shop)).join("")}</div>
+    </section>
+  </div>
+
+  <footer class="foot">
+    <p>
+      Nine rules say the transaction is well formed. The tenth says the agent
+      was allowed to make it. Both have to pass.
+    </p>
+  </footer>
+</main>
+
+<script>${SCRIPT}</script>
+</body>
+</html>`;
+}
+
+function renderFeed(decisions: readonly CoinDecision[], shop: ShopIdentity): string {
+  if (decisions.length === 0) {
+    return `<p class="empty">Nothing has knocked yet. The first agent request will appear here.</p>`;
+  }
+  return decisions.map((d) => renderDecision(d, shop)).join("");
+}
+
+function renderDecision(d: CoinDecision, shop: ShopIdentity): string {
+  return `<article class="row row--${d.allowed ? "ok" : "no"}">
+  <span class="row__verdict">${d.allowed ? "Allowed" : "Refused"}</span>
+  <div class="row__body">
+    <p class="row__top">
+      <span class="row__action">${esc(d.action)}</span>
+      <span class="row__phase">${esc(phaseWords(d.phase))}</span>
+      ${d.amount === null ? "" : `<span class="row__amount">${esc(amountWords(d.amount, shop))}</span>`}
+    </p>
+    <p class="row__msg">${esc(d.message)}</p>
+    <p class="row__meta">
+      <span class="mono">${esc(d.agent === null ? "unknown agent" : shorten(d.agent))}</span>
+      ${d.refusal === null ? "" : `<code class="code">${esc(d.refusal)}</code>`}
+      <time>${esc(timeWords(d.at))}</time>
+    </p>
+  </div>
+</article>`;
+}
+
+function renderItem(item: Item, shop: ShopIdentity): string {
+  return `<div class="group__row">
+  <div class="group__body">
+    <p class="group__name">${esc(item.name)}</p>
+    <p class="group__sku mono">${esc(item.sku)} · ${esc(item.category)}</p>
+  </div>
+  <span class="group__price num">${esc(amountWords(item.price, shop))}</span>
+</div>`;
+}
+
+/**
+ * Where the decision was made, in words a merchant would use.
+ *
+ * "record" is the one worth spelling out: money has already moved by then, so a
+ * refusal there is not a refused purchase but an unbooked one.
+ */
+export function phaseWords(phase: CoinDecision["phase"]): string {
+  switch (phase) {
+    case "verify":
+      return "before verifying";
+    case "settle":
+      return "before the money moved";
+    case "record":
+      return "booking the spend";
+    default:
+      return "action, no payment";
+  }
+}
+
+function amountWords(amount: bigint, shop: ShopIdentity): string {
+  const decimals = shop.assetDecimals;
+  if (decimals === 0) return `${amount.toString()} ${shop.asset}`;
+  const negative = amount < 0n;
+  const digits = (negative ? -amount : amount).toString().padStart(decimals + 1, "0");
+  const whole = digits.slice(0, digits.length - decimals);
+  const frac = digits.slice(digits.length - decimals);
+  return `${negative ? "-" : ""}${whole}.${frac} ${shop.asset}`;
+}
+
+function timeWords(at: Date): string {
+  return at.toISOString().slice(11, 19) + "Z";
+}
+
+function shorten(account: string): string {
+  return account.length <= 14 ? account : `${account.slice(0, 6)}…${account.slice(-4)}`;
+}
+
+/**
+ * Escape for HTML text and quoted attributes.
+ *
+ * Every value on this page passes through here. A refusal message is partly
+ * agent-supplied — an action name and a policy context come off the wire — so
+ * the one page that exists to display refusals is exactly the page that must
+ * not be injectable by the thing being refused.
+ */
+export function esc(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/** `JSON.stringify` with bigints, for `/coin/decisions`. */
+export function decisionsPayload(
+  decisions: readonly CoinDecision[],
+  counts: { readonly allowed: number; readonly refused: number },
+  shop: ShopIdentity,
+): unknown {
+  return {
+    counts,
+    decisions: decisions.map((d) => ({
+      at: d.at.toISOString(),
+      phase: d.phase,
+      action: d.action,
+      agent: d.agent,
+      allowed: d.allowed,
+      refusal: d.refusal,
+      message: d.message,
+      // Atomic units for a caller doing arithmetic, and the formatted string
+      // beside it so the page needs no decimals of its own.
+      amount: d.amount === null ? null : d.amount.toString(),
+      amountWords: d.amount === null ? null : amountWords(d.amount, shop),
+      relationshipId: d.relationshipId === null ? null : d.relationshipId.toString(),
+    })),
+  };
+}
+
+const CSS = `
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --bg:#ffffff;--surface:#f6f6f7;--border:#e7e7ea;--border-strong:#d6d6db;
+  --ink:#0d0d0f;--muted:#6b6b74;--faint:#9b9ba3;
+  --blue:#2f6bff;--blue-soft:#ecf1ff;--red:#dc3626;--red-soft:#fdeceb;
+  --live:#15a34a;--live-soft:#e9f8ee;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI Variable Display","Segoe UI",Inter,system-ui,Roboto,Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,"Cascadia Mono",Menlo,Consolas,monospace;
+}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);
+  font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased}
+.mono{font-family:var(--mono);font-size:0.8125rem;letter-spacing:-0.01em}
+.num{font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+
+.bar{border-block-end:1px solid var(--border);position:sticky;inset-block-start:0;background:rgba(255,255,255,0.92);backdrop-filter:blur(8px);z-index:5}
+.bar__in{max-width:68rem;margin:0 auto;padding:0.875rem 1.5rem;display:flex;align-items:center;justify-content:space-between;gap:1rem}
+.brand{display:inline-flex;align-items:center;gap:0.5rem;font-weight:650;letter-spacing:-0.015em}
+.brand__mark{inline-size:0.875rem;block-size:0.875rem;border-radius:999px;border:2.5px solid var(--ink)}
+.chip{display:inline-flex;align-items:center;gap:0.4375rem;padding:0.25rem 0.625rem;border-radius:999px;font-size:0.8125rem;font-weight:550;white-space:nowrap}
+.chip--live{background:var(--live-soft);color:#0f7a37}
+.chip--idle{background:var(--surface);color:var(--muted)}
+.dot{inline-size:0.4375rem;block-size:0.4375rem;border-radius:999px;flex:none}
+.dot--live{background:var(--live)}
+.dot--idle{background:var(--faint)}
+
+main{max-width:68rem;margin:0 auto;padding:0 1.5rem 4rem}
+.hero{padding:3.5rem 0 2.5rem;max-width:44rem}
+/* No uppercase transform: it renders x402 as X402, which is not its name. */
+.eyebrow{margin:0 0 0.75rem;font-family:var(--mono);font-size:0.75rem;letter-spacing:0.06em;color:var(--faint)}
+h1{margin:0 0 1rem;font-size:clamp(2rem,5vw,2.875rem);line-height:1.08;letter-spacing:-0.03em;font-weight:680}
+.lede{margin:0;font-size:1.0625rem;color:var(--muted);max-width:38rem}
+.lede em{color:var(--ink);font-style:normal;font-weight:600}
+
+.facts{display:grid;grid-template-columns:1.7fr 0.6fr 1.3fr 0.8fr;gap:0;margin:2rem 0 0;border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.facts>div{padding:0.875rem 1rem;border-inline-end:1px solid var(--border)}
+.facts>div:last-child{border-inline-end:0}
+.facts dt{margin:0 0 0.25rem;font-size:0.75rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--faint)}
+.facts dd{margin:0;font-size:0.875rem;overflow-wrap:anywhere}
+
+.cols{display:grid;grid-template-columns:1.25fr 1fr;gap:2.5rem;margin-block-start:3rem}
+.col__head{display:flex;align-items:baseline;justify-content:space-between;gap:1rem;border-block-end:1px solid var(--border);padding-block-end:0.625rem}
+h2{margin:0;font-size:1.0625rem;font-weight:650;letter-spacing:-0.015em}
+.tally{margin:0;font-size:0.8125rem;color:var(--muted);white-space:nowrap}
+.tally__n{font-weight:650;font-variant-numeric:tabular-nums}
+.tally__n--ok{color:var(--live)}
+.tally__n--no{color:var(--red)}
+.tally__sep{color:var(--border-strong);margin:0 0.25rem}
+.hint{margin:0.625rem 0 1rem;font-size:0.8125rem;color:var(--muted)}
+
+.feed{display:flex;flex-direction:column;gap:0.5rem}
+.empty{margin:0;padding:2rem 1rem;text-align:center;border:1px dashed var(--border-strong);border-radius:12px;color:var(--faint);font-size:0.875rem}
+.row{display:flex;gap:0.875rem;padding:0.875rem 1rem 0.875rem 1.0625rem;border:1px solid var(--border);border-radius:12px;background:var(--bg)}
+.row--no{border-color:#f0d4d0;background:#fef8f7;box-shadow:inset 3px 0 0 var(--red)}
+.row__verdict{flex:none;align-self:flex-start;padding:0.1875rem 0.5rem;border-radius:6px;font-size:0.75rem;font-weight:650;letter-spacing:-0.005em}
+.row--ok .row__verdict{background:var(--blue-soft);color:var(--blue)}
+.row--no .row__verdict{background:var(--red);color:#fff}
+.row__body{min-width:0;flex:1}
+.row__top{margin:0 0 0.1875rem;display:flex;align-items:baseline;gap:0.5rem;flex-wrap:wrap}
+.row__action{font-weight:620;font-family:var(--mono);font-size:0.8125rem}
+.row__phase{font-size:0.75rem;color:var(--muted)}
+.row__amount{margin-inline-start:auto;font-variant-numeric:tabular-nums;font-size:0.8125rem;font-weight:600}
+.row__msg{margin:0 0 0.375rem;font-size:0.875rem}
+.row__meta{margin:0;display:flex;align-items:center;gap:0.625rem;flex-wrap:wrap;color:var(--faint);font-size:0.75rem}
+.code{font-family:var(--mono);font-size:0.6875rem;padding:0.0625rem 0.3125rem;border-radius:4px;background:rgba(0,0,0,0.05)}
+.row--no .code{background:rgba(220,54,38,0.12);color:#9c2317}
+
+.group{border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.group__row{display:flex;align-items:center;gap:1rem;padding:0.8125rem 1rem;border-block-end:1px solid var(--border)}
+.group__row:last-child{border-block-end:0}
+.group__body{min-width:0;flex:1}
+.group__name{margin:0;font-size:0.9375rem;font-weight:550}
+.group__sku{margin:0.0625rem 0 0;color:var(--faint)}
+.group__price{flex:none;font-size:0.875rem;font-weight:600}
+
+.foot{margin-block-start:3.5rem;padding-block-start:1.5rem;border-block-start:1px solid var(--border)}
+.foot p{margin:0;max-width:34rem;color:var(--muted);font-size:0.875rem}
+
+@media (max-width:860px){
+  .cols{grid-template-columns:1fr;gap:2.5rem}
+  .hero{padding-block:2.5rem 1.5rem}
+  .facts{grid-template-columns:1fr 1fr}
+  .facts>div{border-block-end:1px solid var(--border)}
+  .facts>div:nth-child(2n){border-inline-end:0}
+  .facts>div:nth-last-child(-n+2){border-block-end:0}
+}
+@media (max-width:460px){
+  .facts{grid-template-columns:1fr}
+  .facts>div{border-inline-end:0}
+  .facts>div:nth-last-child(-n+2):not(:last-child){border-block-end:1px solid var(--border)}
+}
+@media (prefers-reduced-motion:no-preference){
+  .row{animation:in 220ms ease-out}
+  @keyframes in{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
+}
+`;
+
+/**
+ * Polls the decisions endpoint and replaces the feed.
+ *
+ * It renders with `textContent`, never `innerHTML`, so the client path cannot
+ * be injected through a refusal message even though the server already escapes
+ * one. Two independent reasons to be safe on the same page is the right number
+ * for the page whose whole job is to display hostile input.
+ */
+const SCRIPT = `
+(function(){
+  var feed=document.getElementById('feed');
+  var nOk=document.getElementById('n-allowed');
+  var nNo=document.getElementById('n-refused');
+  if(!feed)return;
+  var PHASE={verify:'before verifying',settle:'before the money moved',record:'booking the spend',action:'action, no payment'};
+  function el(tag,cls,text){var n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n;}
+  function shorten(a){return !a?'unknown agent':(a.length<=14?a:a.slice(0,6)+'\\u2026'+a.slice(-4));}
+  function draw(data){
+    if(nOk)nOk.textContent=String(data.counts.allowed);
+    if(nNo)nNo.textContent=String(data.counts.refused);
+    feed.textContent='';
+    if(!data.decisions.length){feed.appendChild(el('p','empty','Nothing has knocked yet. The first agent request will appear here.'));return;}
+    data.decisions.forEach(function(d){
+      var row=el('article','row row--'+(d.allowed?'ok':'no'));
+      row.appendChild(el('span','row__verdict',d.allowed?'Allowed':'Refused'));
+      var body=el('div','row__body');
+      var top=el('p','row__top');
+      top.appendChild(el('span','row__action',d.action));
+      top.appendChild(el('span','row__phase',PHASE[d.phase]||d.phase));
+      if(d.amountWords)top.appendChild(el('span','row__amount',d.amountWords));
+      body.appendChild(top);
+      body.appendChild(el('p','row__msg',d.message));
+      var meta=el('p','row__meta');
+      meta.appendChild(el('span','mono',shorten(d.agent)));
+      if(d.refusal)meta.appendChild(el('code','code',d.refusal));
+      meta.appendChild(el('time',null,d.at.slice(11,19)+'Z'));
+      body.appendChild(meta);
+      row.appendChild(body);
+      feed.appendChild(row);
+    });
+  }
+  function poll(){
+    fetch('/coin/decisions',{headers:{accept:'application/json'}})
+      .then(function(r){return r.ok?r.json():null})
+      .then(function(d){if(d)draw(d)})
+      .catch(function(){/* the shop is more important than its dashboard */});
+  }
+  setInterval(poll,1500);
+  poll();
+})();
+`;

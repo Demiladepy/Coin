@@ -2,8 +2,9 @@ import express, { type Express, type Request, type Response } from "express";
 import type { CoinAuthorityDeps, RelationshipStatus } from "@coin/authority";
 import { formatAmount } from "@coin/authority";
 import { ACTIONS } from "@coin/policy";
-import { coinGuard, type MinimalRequest, type MinimalResponse } from "@coin/shop";
+import { DecisionLog, coinGuard, type MinimalRequest, type MinimalResponse } from "@coin/shop";
 import { CATALOGUE, type ShopIdentity, buildPaymentOption, findItem } from "./catalogue.js";
+import { decisionsPayload, renderShopPage } from "./page.js";
 
 export interface WineShopConfig {
   readonly shop: ShopIdentity;
@@ -16,6 +17,16 @@ export interface WineShopConfig {
    * than pretending to take money.
    */
   readonly paymentMiddleware?: express.RequestHandler;
+  /**
+   * The shop's authority decisions, shared with the x402 extension so the page
+   * shows payment refusals and action refusals in one feed.
+   *
+   * Passed in rather than created here, because `server.ts` has to hand the
+   * same log to `createCoinExtension` — the two surfaces are one story.
+   */
+  readonly decisions?: DecisionLog;
+  /** `<index>,<subindex>`, shown on the page so the claim can be checked. */
+  readonly contractAddress?: string;
 }
 
 interface CoinRequest extends Request {
@@ -44,8 +55,37 @@ export function createApp(config: WineShopConfig): Express {
   // Refusal reasons are meant to be read by the agent that was refused.
   app.disable("x-powered-by");
 
+  const decisions = config.decisions ?? new DecisionLog();
+
   const guard = (action: string) =>
-    coinGuard({ deps: config.deps, secret: config.secret }, action) as unknown as express.RequestHandler;
+    coinGuard(
+      { deps: config.deps, secret: config.secret, onDecision: decisions.observer },
+      action,
+    ) as unknown as express.RequestHandler;
+
+  /**
+   * The shop's own page.
+   *
+   * It is the merchant's view, not a storefront: no human buys wine here, an
+   * agent does. What a merchant wants to see is which agents were allowed and
+   * which were refused, which is also the thing the demo needs to be visible.
+   */
+  app.get("/", (_req, res) => {
+    res.type("html").send(
+      renderShopPage({
+        shop: config.shop,
+        contractAddress: config.contractAddress ?? null,
+        decisions: decisions.entries,
+        counts: decisions.counts,
+        live: config.paymentMiddleware !== undefined,
+      }),
+    );
+  });
+
+  /** What the page polls. Also the merchant's audit trail, as JSON. */
+  app.get("/coin/decisions", (_req, res) => {
+    res.json(decisionsPayload(decisions.entries, decisions.counts, config.shop));
+  });
 
   app.get("/health", (_req, res) => {
     res.json({ ok: true, shop: config.shop.domain });

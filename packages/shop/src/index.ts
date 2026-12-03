@@ -17,3 +17,10 @@ export {
   type MinimalRequest,
   type MinimalResponse,
 } from "./guard.js";
+export {
+  DecisionLog,
+  notify,
+  type CoinDecision,
+  type DecisionObserver,
+  type DecisionPhase,
+} from "./decisions.js";

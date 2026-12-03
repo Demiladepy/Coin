@@ -13,7 +13,8 @@ import type {
   SpendRecorder,
   TenthRuleResult,
 } from "@coin/authority";
-import { applyTenthRule } from "@coin/authority";
+import { applyTenthRule, readSender } from "@coin/authority";
+import { type DecisionObserver, type DecisionPhase, notify } from "./decisions.js";
 
 /** The extension key, used in `extensions` on both the 402 and the payload. */
 export const COIN_EXTENSION_KEY = "coin-authority";
@@ -41,6 +42,15 @@ export interface CoinExtensionConfig {
    */
   readonly onUnrecordedSpend?: "fail-closed" | "fulfil-and-flag";
   readonly onReconciliationGap?: (gap: ReconciliationGap) => void;
+  /**
+   * Called with every authority decision this extension makes, allowed or
+   * refused, at each of the three points it makes one.
+   *
+   * A bystander: it is called after the decision and cannot change it, and a
+   * throw from it is swallowed. See `DecisionLog.observer` for why bookkeeping
+   * must fail open while authority fails closed.
+   */
+  readonly onDecision?: DecisionObserver;
   /** Issued on a successful payment so non-payment routes need no micro-fee. */
   readonly issueActionToken?: (result: { relationshipId: bigint; leaseExpiry: Date }) => string;
 }
@@ -78,6 +88,38 @@ export function createCoinExtension(config: CoinExtensionConfig): ResourceServer
   ): Promise<TenthRuleResult> =>
     applyTenthRule(config.deps, payload, requirements);
 
+  /**
+   * Report one decision. Called after the answer is already decided, so the
+   * observer cannot influence it, and `notify` swallows a throwing observer.
+   */
+  const report = (
+    phase: DecisionPhase,
+    payload: PaymentPayload,
+    requirements: PaymentRequirements,
+    result: TenthRuleResult,
+    override?: { readonly allowed: boolean; readonly refusal: string; readonly message: string },
+  ): void => {
+    const agent = readSender(payload);
+    const action = result.ok ? result.action : actionOf(requirements);
+    const status = result.ok ? result.status : result.status;
+    notify(config.onDecision, {
+      at: new Date(),
+      phase,
+      action,
+      agent,
+      allowed: override === undefined ? result.ok : override.allowed,
+      refusal:
+        override !== undefined
+          ? override.refusal
+          : result.ok
+            ? null
+            : result.refusal,
+      message: override === undefined ? messageOf(result) : override.message,
+      amount: result.ok ? result.amount : amountOf(requirements),
+      relationshipId: status === undefined ? null : status.id,
+    });
+  };
+
   return {
     key: COIN_EXTENSION_KEY,
 
@@ -112,10 +154,10 @@ export function createCoinExtension(config: CoinExtensionConfig): ResourceServer
     hooks: {
       /** Authority before the transaction. */
       async onBeforeVerify(_declaration, context: VerifyContext) {
-        const result = await check(
-          context.paymentPayload as PaymentPayload,
-          context.requirements as PaymentRequirements,
-        );
+        const payload = context.paymentPayload as PaymentPayload;
+        const requirements = context.requirements as PaymentRequirements;
+        const result = await check(payload, requirements);
+        report("verify", payload, requirements, result);
         if (!result.ok) {
           return { abort: true, reason: `coin_${result.refusal}`, message: result.message };
         }
@@ -131,10 +173,10 @@ export function createCoinExtension(config: CoinExtensionConfig): ResourceServer
        * is why the demo shop sets that to 15 seconds rather than the default 60.
        */
       async onBeforeSettle(_declaration, context: SettleContext) {
-        const result = await check(
-          context.paymentPayload as PaymentPayload,
-          context.requirements as PaymentRequirements,
-        );
+        const payload = context.paymentPayload as PaymentPayload;
+        const requirements = context.requirements as PaymentRequirements;
+        const result = await check(payload, requirements);
+        report("settle", payload, requirements, result);
         if (!result.ok) {
           return { abort: true, reason: `coin_${result.refusal}`, message: result.message };
         }
@@ -157,6 +199,11 @@ export function createCoinExtension(config: CoinExtensionConfig): ResourceServer
           // the spend is unrecorded and that is a gap either way.
           const gap = describeGap(context, 0n, `authority changed after settlement: ${result.message}`, mode);
           raiseGap(gap);
+          report("record", payload, requirements, result, {
+            allowed: false,
+            refusal: "unrecorded_spend",
+            message: `money moved but the spend was not booked: ${result.message}`,
+          });
           if (mode === "fail-closed") {
             throw new AfterSettleAbortError("coin_unrecorded_spend", gap.error);
           }
@@ -172,6 +219,7 @@ export function createCoinExtension(config: CoinExtensionConfig): ResourceServer
             // Optimistic concurrency, so a retry cannot double-count.
             expectedSettledCount: result.status.settledCount,
           });
+          report("record", payload, requirements, result);
           return;
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
@@ -181,6 +229,7 @@ export function createCoinExtension(config: CoinExtensionConfig): ResourceServer
           try {
             const fresh = await config.deps.resolve(result.status.agent, result.status.shop);
             if (fresh !== null && fresh.settledCount > result.status.settledCount) {
+              report("record", payload, requirements, result);
               return; // The first attempt landed after all.
             }
             await config.recorder.recordSpend({
@@ -190,11 +239,17 @@ export function createCoinExtension(config: CoinExtensionConfig): ResourceServer
               paymentRef: context.result.transaction,
               expectedSettledCount: fresh?.settledCount ?? result.status.settledCount,
             });
+            report("record", payload, requirements, result);
             return;
           } catch (retryError) {
             const retryMessage = retryError instanceof Error ? retryError.message : String(retryError);
             const gap = describeGap(context, result.amount, `${message}; retry: ${retryMessage}`, mode);
             raiseGap(gap);
+            report("record", payload, requirements, result, {
+              allowed: false,
+              refusal: "unrecorded_spend",
+              message: `money moved but the spend was not booked: ${retryMessage}`,
+            });
             if (mode === "fail-closed") {
               throw new AfterSettleAbortError("coin_unrecorded_spend", gap.error);
             }
@@ -253,6 +308,36 @@ function describeGap(
     error,
     failedClosed: mode === "fail-closed",
   };
+}
+
+/**
+ * The action the policy was asked about, for a decision that refused before
+ * the rule got far enough to report one itself.
+ *
+ * `pay` is the default rather than `unknown`, because a payment with no
+ * declared action *is* a payment: the policy judges it as `pay`.
+ */
+function actionOf(requirements: PaymentRequirements): string {
+  const extra = requirements.extra as { coin?: { action?: unknown } } | undefined;
+  const action = extra?.coin?.action;
+  return typeof action === "string" && action !== "" ? action : "pay";
+}
+
+/** The amount the refused payment would have moved, when it can be read. */
+function amountOf(requirements: PaymentRequirements): bigint | null {
+  const raw = (requirements as { amount?: unknown }).amount;
+  if (typeof raw !== "string" || !/^\d+$/.test(raw)) return null;
+  try {
+    return BigInt(raw);
+  } catch {
+    return null;
+  }
+}
+
+function messageOf(result: TenthRuleResult): string {
+  return result.ok
+    ? `allowed: ${result.action}, ${result.remainingAfter.toString()} left after this`
+    : result.message;
 }
 
 function firstRequirements(context: { requirements: PaymentRequirements[] }): PaymentRequirements | null {

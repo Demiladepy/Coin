@@ -1,6 +1,8 @@
 import type { CoinAuthorityDeps, RelationshipStatus } from "@coin/authority";
+import { formatAmount } from "@coin/authority";
 import type { PolicyContextValue } from "@coin/policy";
 import { evaluateAction, policyHash } from "@coin/policy";
+import { type DecisionObserver, notify } from "./decisions.js";
 import { verifyActionToken } from "./tokens.js";
 
 export type GuardRefusal =
@@ -22,12 +24,28 @@ export type GuardDecision =
       /** 401 when the agent should re-authenticate, 403 when it simply may not. */
       readonly httpStatus: 401 | 403;
       readonly message: string;
+      /**
+       * The relationship, when one was found before the refusal.
+       *
+       * Absent for the token failures, which name nobody: a forged or missing
+       * token is exactly the case where the shop does not know who is asking.
+       * Present from `wrong_relationship` onwards, so a merchant's log can say
+       * *which* authority was refused and not merely that one was.
+       */
+      readonly status?: RelationshipStatus;
     };
 
 export interface GuardConfig {
   readonly deps: CoinAuthorityDeps;
   /** HMAC secret for the action tokens. From the environment, never the repo. */
   readonly secret: string;
+  /**
+   * Called with each decision {@link coinGuard} makes.
+   *
+   * Only the adapter reports: {@link checkCoinAction} stays a pure function of
+   * its inputs, which is what lets it be tested without a clock or a server.
+   */
+  readonly onDecision?: DecisionObserver;
 }
 
 export interface GuardRequest {
@@ -111,6 +129,7 @@ export async function checkCoinAction(
       refusal: "wrong_relationship",
       httpStatus: 403,
       message: "this token was issued under a different relationship",
+      status,
     };
   }
 
@@ -125,6 +144,7 @@ export async function checkCoinAction(
           : status.reason === "LeaseExpired"
             ? "this authority lapsed and was not renewed"
             : "this relationship is not live",
+      status,
     };
   }
 
@@ -135,6 +155,7 @@ export async function checkCoinAction(
       refusal: "policy_unavailable",
       httpStatus: 403,
       message: "the shop cannot find its copy of this relationship's terms",
+      status,
     };
   }
 
@@ -147,6 +168,7 @@ export async function checkCoinAction(
       refusal: "policy_unavailable",
       httpStatus: 403,
       message: `the shop's copy of the terms is not valid: ${error instanceof Error ? error.message : String(error)}`,
+      status,
     };
   }
   if (localHash !== status.policyHash) {
@@ -155,6 +177,7 @@ export async function checkCoinAction(
       refusal: "policy_hash_mismatch",
       httpStatus: 403,
       message: "the shop's copy of the terms does not match the terms on chain",
+      status,
     };
   }
 
@@ -165,7 +188,7 @@ export async function checkCoinAction(
     ...(request.context === undefined ? {} : { context: request.context }),
   });
   if (!decision.allowed) {
-    return { allowed: false, refusal: "policy_denied", httpStatus: 403, message: decision.reason };
+    return { allowed: false, refusal: "policy_denied", httpStatus: 403, message: decision.reason, status };
   }
 
   return { allowed: true, status, action: request.action };
@@ -204,6 +227,25 @@ export function coinGuard(
         action,
         authorization: Array.isArray(header) ? header[0] : header,
         ...(context === undefined ? {} : { context }),
+      });
+
+      notify(config.onDecision, {
+        at: new Date(),
+        phase: "action",
+        action,
+        agent: decision.allowed ? decision.status.agent : (decision.status?.agent ?? null),
+        allowed: decision.allowed,
+        refusal: decision.allowed ? null : decision.refusal,
+        // "allowed: viewOrders" only repeats the action, which is already on
+        // the row. What a merchant wants to know about an agent it just let
+        // through is how much standing it has left.
+        message: decision.allowed
+          ? `allowed; ${formatAmount(decision.status.remaining, decision.status)} left of ${formatAmount(decision.status.cap, decision.status)} this period`
+          : decision.message,
+        // A non-payment action moves no money, which is the whole reason a
+        // spending cap could never have caught it.
+        amount: null,
+        relationshipId: decision.allowed ? decision.status.id : (decision.status?.id ?? null),
       });
 
       if (decision.allowed) {
