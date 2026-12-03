@@ -203,13 +203,13 @@ export function createCoinExtension(config: CoinExtensionConfig): ResourceServer
         info["asset"] = requirements.asset;
       }
       if (config.receipts !== undefined) {
-        // The key, so an agent can check whatever comes back later. `kid` is
-        // the did:web URL the documents name; `receiptKey` is the same key
-        // inline, which saves a fetch for a client that trusts this response
-        // and proves nothing to one that does not.
-        info["receiptKeyId"] = config.receipts.keyId;
+        // The key a receipt will name, so an agent knows where to look.
+        //
+        // Only the `kid`. Serving the JWK inline here as well would be two
+        // encodings of one fact, and the inline copy is the weaker of the two:
+        // a client that trusts this response did not need it, and a client
+        // that does not trust this response must resolve the `kid` anyway.
         info["receiptKid"] = didWebKid(config.receipts.domain, config.receipts.keyId);
-        info["receiptKey"] = config.receipts.publicKey.jwk;
 
         // And the offer itself: the shop's price commitment, signed *before*
         // the money moves. The agent keeps it; the shop keeps it too, and

@@ -106,11 +106,8 @@ A resource server advertises that it enforces an authority check:
 | `resolvesBy` | string | Yes | `sender-recipient` (default, no payer involvement) or `id` (the payer must echo an `id`). |
 | `required` | boolean | Yes | Whether the server refuses payers with no authority record. `false` means the check is advisory and a payment without one still settles. |
 | `id` | string | No | Present only when `resolvesBy` is `id`. |
-| `receiptKeyId` | string | No | See *Composing with `offer-receipt`*. |
-| `receiptKid` | string | No | The `did:web` URL a signed artifact's `kid` names. |
-| `receiptKey` | object | No | The same key inline, as a JWK. A convenience: it saves a fetch for a client that trusts this response, and proves nothing to one that does not. |
-| `offers` | array | No | Signed offers, in `offer-receipt`'s shape, for a server that implements only this extension. |
-| `offerDigest` | string | No | Hex SHA-256 over the offer's signed payload bytes. |
+| `receiptKid` | string | No | The `did:web` URL that a signed offer or receipt names in its JWS `kid`. See *Composing with `offer-receipt`*. |
+| `offers` | array | No | Signed offers, in `offer-receipt`'s shape. Present only on a server that implements this extension without `offer-receipt`. |
 
 **`maxTimeoutSeconds` matters more under this extension than without it.** It
 bounds how long a signed payment stays spendable, and therefore the window in
@@ -315,8 +312,6 @@ and the artifact is not.
   defence by accident. `typ` is JOSE's mechanism for exactly this, it is inside
   the protected header and therefore inside the signature, and a verifier that
   asked for a receipt can reject an offer before reading a single field.
-  *This requirement is proposed upstream; see the note at the end of this
-  document.*
 - **Signer authorization MUST be checked, by `did:web`.** `offer-receipt`
   requires authorization to be verified and mandates no mechanism. This
   extension picks `did:web`, because it needs no registry, no chain write and
@@ -417,62 +412,11 @@ the spend recorded for it, and SHOULD be stored with the record.
 
 ## Reference implementation
 
-Coin implements this extension for Concordium: a relationship contract holding
-the authority records, a resource-server extension carrying the tenth rule, and
-a watcher that reconciles on-chain transfers against recorded spends.
+Coin implements this extension for Concordium: a contract holding the authority
+records, a resource-server extension carrying the tenth rule, and a reconciler
+that matches on-chain transfers against recorded spends.
 
 <https://github.com/Demiladepy/Coin>
-
-Its offers and receipts are checked against **`@x402/extensions/offer-receipt`**
-— upstream's own implementation — rather than against its own verifier, so the
-claim that it composes rather than forks is tested rather than asserted. That
-test covers three things: that the two canonicalizers produce identical bytes
-for the same payload, that `verifyOfferSignatureJWS` and
-`verifyReceiptSignatureJWS` accept artifacts this implementation signed, and
-that `extractOfferPayload` and `extractReceiptPayload` read them with no
-knowledge of `coin-authority` at all.
-
-A runnable version of the same check is `scripts/check-receipt.mjs`, which asks
-a live server for an offer and a receipt, resolves the `kid` through the served
-`did:web` document, and verifies both with upstream code only.
-
----
-
-## Note to the editors: `typ` in the JWS branch
-
-One requirement in this document is not an extension of `offer-receipt` but a
-suggested correction to it, and it is separated out here so it can be taken or
-left on its own.
-
-`offer-receipt` §3.2 gives the EIP-712 branch domain separation between the two
-document types, through the domain `name` — `"x402 offer"` against
-`"x402 receipt"` — and says so explicitly. The JWS branch (§3.3) requires only
-`alg` and `kid`. A signed offer and a signed receipt are therefore both a bare
-`{alg, kid}` header over a JSON object, with nothing in the signed data saying
-which one it is.
-
-The practical gap is narrow, because the required field sets differ: an offer
-has `scheme`, `asset`, `payTo` and `amount`; a receipt has `payer` and
-`issuedAt`. A verifier that checks required fields after verifying will usually
-reject a swapped document. But that is a defence that falls out of the field
-lists rather than one the specification provides, and it weakens as either
-payload gains optional fields.
-
-The suggested fix is one line in §3.3: require the protected header to include
-`typ`, with values `application/x402-offer+json` and
-`application/x402-receipt+json`. It is a registered JOSE header parameter, it is
-inside the protected header and therefore inside the signature, it costs a
-verifier one string comparison before it parses anything, and it gives the JWS
-branch the separation the EIP-712 branch already has.
-
-It is backward-compatible in the direction that matters: a verifier that
-ignores `typ` is unaffected, which this implementation confirmed by checking
-its own `typ`-bearing artifacts with upstream's current verifier. It is not
-backward-compatible for a verifier that *requires* `typ` reading older
-artifacts, so it would want the usual treatment for a new MUST — which, given
-that §1 already marks wire shape and field placement as unstable while
-behavioural requirements are stable, is a question for the editors rather than
-for this document.
 
 ---
 

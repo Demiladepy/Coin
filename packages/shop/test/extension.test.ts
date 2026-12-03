@@ -324,8 +324,10 @@ describe("signed receipts", () => {
       } as never,
     );
     const info = (enriched as { info: Record<string, unknown> }).info;
-    expect(info["receiptKeyId"]).toBe(book.keyId);
-    expect(info["receiptKey"]).toEqual(key.publicKeyJwk);
+    expect(info["receiptKid"]).toBe(`did:web:${DOMAIN}#coin-receipts-${book.keyId}`);
+    // The key itself is not inlined: it is derivable by resolving the kid, and
+    // two encodings of one fact is one too many.
+    expect(info["receiptKey"]).toBeUndefined();
   });
 
   it("signs a receipt that names the offer it answers", async () => {
@@ -570,7 +572,7 @@ describe("the signed offer on the 402", () => {
     expect(enriched.info["offers"]).toBeUndefined();
     // The key is still advertised: a receipt is coming, it just will not be
     // bound to a signed price.
-    expect(enriched.info["receiptKeyId"]).toBe(book.keyId);
+    expect(enriched.info["receiptKid"]).toContain(book.keyId);
   });
 
   it("still serves the 402 when signing the offer fails", async () => {
