@@ -1,18 +1,19 @@
 .coin {
   position: relative;
-  perspective: 1200px;
   flex: none;
+  perspective: 900px;
 }
 
 .coin__pivot {
   position: absolute;
   inset: 0;
   transform-style: preserve-3d;
-  transition: transform var(--duration-flip) var(--ease-emphasized);
+  transition: transform var(--duration-flip) var(--ease-in-out);
 }
 
-/* Revoke flips the coin to tails. The only big movement in the product. */
-.coin.is-flipped .coin__pivot {
+/* A revoke turns the coin over. The one piece of movement in the product that
+   is allowed to be noticed. */
+.coin.is-turned .coin__pivot {
   transform: rotateY(180deg);
 }
 
@@ -22,7 +23,7 @@
   backface-visibility: hidden;
 }
 
-.coin__face--tails {
+.coin__face--back {
   transform: rotateY(180deg);
 }
 
@@ -30,167 +31,120 @@
   display: block;
   inline-size: 100%;
   block-size: 100%;
-  overflow: visible;
-}
-
-/* --- the struck coin ------------------------------------------------------ */
-
-.coin__edge {
-  fill: none;
-  stroke: var(--rule-strong);
-  stroke-width: 1;
 }
 
 .coin__disc {
-  fill: var(--paper-raised);
-  stroke: var(--ink);
-  stroke-width: 1.5;
+  fill: var(--bg);
 }
 
-/* The milled edge. A lit tick is lease you still have. */
-.coin__tick {
-  stroke: var(--rule);
-  stroke-width: 2.5;
-  stroke-linecap: butt;
+.coin__track {
+  fill: none;
+  stroke: var(--border);
+  stroke-width: 6;
+}
+
+/* The lease, draining clockwise from twelve. */
+.coin__lease {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 6;
+  stroke-linecap: round;
+  transform: rotate(-90deg);
+  transform-origin: center;
   transition:
-    stroke var(--duration-default) var(--ease-in-out),
-    opacity var(--duration-default) var(--ease-in-out);
-  opacity: 0.55;
+    stroke-dashoffset var(--duration-slow) var(--ease-in-out),
+    stroke var(--duration) var(--ease-out);
 }
 
-.coin__tick.is-lit {
-  stroke: var(--ink);
-  opacity: 1;
+.coin--expiring .coin__lease {
+  stroke: var(--expiring);
 }
 
-.coin--expiring .coin__tick.is-lit {
-  stroke: var(--copper);
+.coin--pending .coin__lease {
+  stroke: var(--ink-faint);
 }
 
-.coin--void .coin__tick,
-.coin--void .coin__tick.is-lit {
-  stroke: var(--rule);
-  opacity: 0.4;
+.coin--void .coin__lease {
+  stroke: var(--border);
 }
 
-/* Spend, poured in from the bottom. */
-.coin__fill {
-  fill: var(--copper-wash);
-  transition: transform var(--duration-slow) var(--ease-in-out);
-}
-
-.coin__fill-line {
-  stroke: var(--copper);
-  stroke-width: 1;
-  opacity: 0.5;
-  transition: transform var(--duration-slow) var(--ease-in-out);
-}
-
-.coin--void .coin__fill {
-  fill: #7e7c8518;
-}
-
-.coin--void .coin__fill-line {
-  stroke: var(--void);
-}
-
-/* --- legend --------------------------------------------------------------- */
-
-.coin__label {
+.coin__primary {
   font-family: var(--sans);
-  font-size: 9.5px;
-  font-weight: 600;
-  /* ALL CAPS always gets tracking. */
-  letter-spacing: 0.14em;
-  fill: var(--ink-faint);
-}
-
-/* The shop is named by its verified domain, so it is set in the face that
-   compares character by character. */
-.coin__domain {
-  font-family: var(--mono);
-  font-size: 15px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
   fill: var(--ink);
 }
 
-.coin__agent {
+.coin__secondary {
+  font-family: var(--sans);
+  font-size: 9.5px;
+  font-weight: 500;
+  fill: var(--ink-faint);
+}
+
+.coin__budget-track {
+  fill: var(--border);
+}
+
+.coin__budget {
+  fill: var(--ink);
+  transition: width var(--duration-slow) var(--ease-in-out);
+}
+
+.coin--expiring .coin__budget {
+  fill: var(--expiring);
+}
+
+/* --- the back ------------------------------------------------------------- */
+
+.coin__stopped path {
+  stroke: var(--red);
+}
+
+.coin__stopped rect {
+  fill: var(--red);
+}
+
+.coin__stopped-label {
   font-family: var(--mono);
-  font-size: 12px;
-  fill: var(--ink-soft);
-}
-
-.coin__hairline {
-  stroke: var(--rule);
-  stroke-width: 1;
-}
-
-.coin__badge-ring {
-  fill: none;
-  stroke: var(--rule-strong);
-  stroke-width: 1;
-}
-
-/* A stamp struck over a credential does overlap it — but it has to stay
-   readable, so the credential recedes rather than fighting the stamp. */
-.coin--void .coin__badge-legend {
-  opacity: 0.22;
-}
-
-.coin__badge-mark {
-  font-family: var(--serif);
-  font-size: 26px;
-  fill: var(--copper);
-}
-
-/* --- the stamp ------------------------------------------------------------ */
-
-.coin__stamp-box {
-  fill: none;
-  stroke: var(--copper);
-  stroke-width: 2;
-  opacity: 0.85;
-}
-
-.coin__stamp-text {
-  font-family: var(--serif);
-  font-size: 34px;
-  font-weight: 700;
+  font-size: 9px;
+  font-weight: 500;
   letter-spacing: 0.16em;
-  fill: var(--copper);
+  fill: var(--red);
 }
 
-.coin__stamp {
-  transform-box: view-box;
-  transform-origin: center;
+/* The turn lands once, and the lock drops in as it finishes. */
+.coin.just-turned .coin__stopped {
+  animation: coin-lock 200ms var(--ease-out) var(--duration-flip) both;
 }
 
-/* The stamp lands once, as the flip finishes. Struck, not faded in. */
-.coin.just-voided .coin__stamp {
-  animation: coin-strike 180ms var(--ease-out) var(--duration-flip) both;
-}
-
-@keyframes coin-strike {
+@keyframes coin-lock {
   from {
     opacity: 0;
-    transform: rotate(-13deg) scale(1.5);
+    transform: translateY(-4px);
   }
   to {
     opacity: 1;
-    transform: rotate(-13deg) scale(1);
+    transform: translateY(0);
   }
 }
 
-/* Reduced motion: no rotation and no strike. The coin simply *is* tails, and
-   the stamp is simply there — the state still reads, the movement does not. */
+/* Reduced motion: the coin simply is the other way round, and the lock is
+   simply there. The state still reads; the movement does not happen. */
 @media (prefers-reduced-motion: reduce) {
   .coin__pivot,
-  .coin.is-flipped .coin__pivot {
+  .coin.is-turned .coin__pivot {
     transition: none;
   }
 
-  .coin.just-voided .coin__stamp {
+  .coin.just-turned .coin__stopped {
     animation: none;
+  }
+
+  .coin__lease,
+  .coin__budget {
+    transition: none;
   }
 }

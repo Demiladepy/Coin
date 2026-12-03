@@ -1,55 +1,67 @@
 /*
  * Coin — design tokens.
  *
- * The direction is a ledger and a mint, because that is literally what the
- * product is: a tamper-evident record of authority, and a coin that carries it.
- * Not "calm editorial" — the serif is confined to money and time, where
- * engraved lining figures belong, and never used for display headlines.
+ * Direction, taken from the references supplied by the owner of this project:
+ * Vimcal's onboarding and trial screens for the product language, and one
+ * borrowed move from the Spyglass landing page.
+ *
+ * The earlier ledger-paper direction is gone. White canvas, near-black text,
+ * one saturated blue for the action you are meant to take, one red for the one
+ * you cannot undo. Nothing decorative carries meaning.
  *
  * Token roles, which are part of the tokens:
- *   --copper*   the coin's metal, and the stamp. Nothing else.
- *   --live / --expiring / --void   status only, and never the only carrier of
- *                                  a state: every state is also written out.
- *   --ink       type, rules, and the Stop button.
+ *   --blue*   the primary action, and the check marks that confirm one. Never a
+ *             background, never a border, never a status.
+ *   --red*    destructive only: Stop, and the confirm that follows it.
+ *   --live / --expiring   status dots, and never the only carrier of a state.
+ *   --ink     type, and the dark statement surface.
  */
 :root {
   color-scheme: light;
 
-  /* Canvas: ledger paper. Warm, but paper-warm, not ivory. */
-  --paper: #f3f1ea;
-  --paper-raised: #faf9f5;
-  --rule: #ddd8ca;
-  --rule-strong: #c6c0ad;
+  /* Canvas. White, not off-white: the references are white. */
+  --bg: #ffffff;
+  /* Grouped surfaces: option tiles, fact cards, the price panel. */
+  --surface: #f6f6f7;
+  --surface-hover: #f0f0f2;
+  --border: #e7e7ea;
+  --border-strong: #d6d6db;
 
-  --ink: #17171b;
-  --ink-soft: #4b4a52;
-  --ink-faint: #8a8891;
+  --ink: #0d0d0f;
+  --ink-muted: #6b6b74;
+  --ink-faint: #9b9ba3;
 
-  /* The one accent. Minted copper: the metal of the coin and the void stamp. */
-  --copper: #9a5b33;
-  --copper-bright: #bd7845;
-  --copper-wash: #9a5b3322;
+  /* The one action colour. */
+  --blue: #2f6bff;
+  --blue-hover: #1f55e0;
+  --blue-active: #1847c4;
+  --blue-soft: #ecf1ff;
 
-  /* Status. Three, each always paired with words. */
-  --live: #1d6a4f;
-  --expiring: var(--copper);
-  --void: #7e7c85;
+  /* The one irreversible colour. */
+  --red: #dc3626;
+  --red-hover: #bd2c1e;
+  --red-soft: #fdeceb;
 
-  /* Type. Three families, each with a job rather than a mood:
-   *   serif  money and time        — engraved lining figures, like a certificate
-   *   mono   accounts and hashes   — must compare character by character
-   *   sans   everything a human reads as prose
-   * System stacks on purpose: no webfont request, no layout shift, works offline
-   * during a demo on conference wifi. */
-  --sans: ui-sans-serif, -apple-system, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
-  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  /* Status. Always paired with a word. */
+  --live: #15a34a;
+  --expiring: #d97706;
+  --void: #9b9ba3;
+
+  /* One family. The references use a single geometric-humanist sans for
+   * everything, so the previous three-family split goes. Monospace survives in
+   * one role only: strings a person compares character by character. */
+  --sans:
+    -apple-system, BlinkMacSystemFont, "Segoe UI Variable Display", "Segoe UI", Inter,
+    system-ui, Roboto, Helvetica, Arial, sans-serif;
   --mono: ui-monospace, SFMono-Regular, "Cascadia Mono", Menlo, Consolas, monospace;
 
-  --step--1: 0.8125rem;
-  --step-0: 0.9375rem;
-  --step-1: 1.0625rem;
-  --step-2: 1.375rem;
-  --step-3: 1.75rem;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 0.9375rem;
+  --text-lg: 1.0625rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+  --text-3xl: 2.25rem;
 
   --space-1: 0.25rem;
   --space-2: 0.5rem;
@@ -57,33 +69,35 @@
   --space-4: 1rem;
   --space-5: 1.5rem;
   --space-6: 2rem;
-  --space-7: 3rem;
+  --space-7: 2.5rem;
+  --space-8: 4rem;
 
-  /* Coinage is struck, not moulded: edges are crisp. Radius stays small, and
-   * only the coin itself is round. */
-  --radius: 3px;
-  --radius-control: 4px;
+  /* Soft, consistent, never pill except where the references use a pill. */
+  --r-xs: 6px;
+  --r-sm: 8px;
+  --r: 12px;
+  --r-lg: 16px;
+  --r-pill: 999px;
+
+  /* Elevation is rare: only things that float above the page. */
+  --shadow-sm: 0 1px 2px rgb(13 13 15 / 0.06);
+  --shadow-lg: 0 -8px 40px rgb(13 13 15 / 0.14);
 
   --duration-fast: 120ms;
-  --duration-default: 200ms;
-  --duration-slow: 320ms;
-  /* The flip is the one big movement in the product, so it gets the one long
-   * duration — still inside the 500ms product ceiling. */
-  --duration-flip: 420ms;
+  --duration: 180ms;
+  --duration-slow: 280ms;
+  --duration-flip: 340ms;
 
   --ease-out: cubic-bezier(0, 0, 0.2, 1);
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
   --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
-  --ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
   :root {
     --duration-fast: 0ms;
-    --duration-default: 0ms;
+    --duration: 0ms;
     --duration-slow: 0ms;
-    /* The flip becomes a cross-fade; the stamp still lands, because the state
-     * change matters even when the movement does not. */
-    --duration-flip: 100ms;
+    --duration-flip: 0ms;
   }
 }

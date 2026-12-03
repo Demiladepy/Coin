@@ -3,8 +3,9 @@ import { formatAmount } from "@coin/authority/browser";
 import { type CoinFace, viewCoin } from "@coin/owner/browser";
 import { Coin } from "../components/Coin.js";
 import { StopSheet } from "../components/StopSheet.js";
+import { ArrowLeft } from "../components/icons.js";
 import type { Relationship } from "../data/store.js";
-import { dateWords, shortenAccount, shortenHash } from "../format.js";
+import { compactLease, dateWords, shortenHash } from "../format.js";
 
 export interface RelationshipScreenProps {
   readonly relationship: Relationship;
@@ -17,9 +18,9 @@ export interface RelationshipScreenProps {
 /**
  * One relationship, and the button that ends it.
  *
- * The coin is the whole answer and the facts below are the receipt. Stop is the
- * hero: full width, thumb height, and the last thing on the screen so the
- * owner's thumb lands on it without scrolling past anything.
+ * The coin answers the question; the facts below are the receipt. Stop is the
+ * last thing on the page so a thumb lands on it without scrolling past
+ * anything, and it is the only red in the product.
  */
 export function RelationshipScreen({
   relationship,
@@ -43,67 +44,76 @@ export function RelationshipScreen({
     previousFace.current = view.face;
   }, [view.face]);
 
+  const remaining = formatAmount(status.remaining, status);
+  const cap = formatAmount(status.cap, status);
+
   return (
     <>
-      <button type="button" className="back" onClick={onBack}>
-        <span aria-hidden="true">←</span> All your agents
+      <button type="button" className="backlink" onClick={onBack}>
+        <ArrowLeft size={16} /> All your agents
       </button>
 
       <div className="stage">
         <Coin
           view={view}
-          size={300}
-          shopDomain={relationship.shopDomain}
-          agentLabel={shortenAccount(status.agent)}
+          size={184}
+          primary={remaining.replace(` ${status.tokenId}`, "")}
+          secondary={`of ${cap} left`}
         />
-        <h1 className="stage__headline">{view.headline}</h1>
-        <p className="stage__detail">{view.detail}</p>
+        {/* The domain is the identity, so it is the heading. The sentence
+            `viewCoin` writes is still here — as the line underneath, where it
+            reads as a sentence instead of wrapping to three lines of display
+            type. */}
+        <h1>{relationship.shopDomain}</h1>
+        <p className="stage__state">
+          <span className={`dot dot--${view.face}`} />
+          {view.face === "live" || view.face === "expiring"
+            ? `Allowed · ${compactLease(status.leaseExpiry, now)}`
+            : view.face === "pending"
+              ? "Waiting for the shop"
+              : "Stopped"}
+        </p>
+        <p className="lede">{view.face === "live" ? view.detail : view.headline}</p>
       </div>
 
       <dl className="facts">
-        <div className="facts__row">
+        <div>
           <dt>Spent this period</dt>
-          <dd className="amount">{formatAmount(status.spentThisPeriod, status)}</dd>
+          <dd className="num">{formatAmount(status.spentThisPeriod, status)}</dd>
         </div>
-        <div className="facts__row">
-          {/* "Left to spend" on a stopped relationship invites exactly the wrong
-              question. Nothing is left to spend; the money is simply unspent. */}
+        <div>
           <dt>{view.face === "void" ? "Unspent" : "Left to spend"}</dt>
-          <dd className="amount">{formatAmount(status.remaining, status)}</dd>
+          <dd className="num">{remaining}</dd>
         </div>
         {view.face === "void" ? null : (
-          <div className="facts__row">
+          <div>
             <dt>Budget starts again</dt>
-            <dd className="when">{dateWords(status.periodEnd)}</dd>
+            <dd className="num">{dateWords(status.periodEnd)}</dd>
           </div>
         )}
-        <div className="facts__row">
+        <div>
           <dt>{view.face === "void" ? "Permission ended" : "Permission lapses"}</dt>
-          <dd className="when">{dateWords(status.leaseExpiry)}</dd>
+          <dd className="num">{dateWords(status.leaseExpiry)}</dd>
         </div>
-        <div className="facts__row">
+        <div>
           <dt>May buy</dt>
           <dd>{relationship.categories.join(", ")}</dd>
         </div>
-        <div className="facts__row">
+        <div>
           <dt>May not</dt>
           <dd>change the delivery address</dd>
         </div>
-        <div className="facts__row">
-          <dt>Shop</dt>
-          <dd className="account">{status.shop}</dd>
-        </div>
-        <div className="facts__row">
-          <dt>Agent</dt>
-          <dd className="account">{status.agent}</dd>
-        </div>
-        <div className="facts__row">
+        <div>
           <dt>Payments settled</dt>
-          <dd className="amount">{String(status.settledCount)}</dd>
+          <dd className="num">{String(status.settledCount)}</dd>
         </div>
-        <div className="facts__row">
+        <div>
+          <dt>Agent</dt>
+          <dd className="mono">{status.agent}</dd>
+        </div>
+        <div>
           <dt>Terms</dt>
-          <dd className="account" title={status.policyHash}>
+          <dd className="mono" title={status.policyHash}>
             {shortenHash(status.policyHash)}
           </dd>
         </div>
@@ -111,11 +121,11 @@ export function RelationshipScreen({
 
       {view.canStop ? (
         <>
-          <button type="button" className="stop" onClick={() => setConfirming(true)}>
+          <button type="button" className="btn btn--danger" onClick={() => setConfirming(true)}>
             Stop this agent
           </button>
           {view.canRenew ? (
-            <button type="button" className="secondary" onClick={() => onRenew(status.id)}>
+            <button type="button" className="btn btn--secondary" onClick={() => onRenew(status.id)}>
               Renew for another {Math.round(relationship.leaseSeconds / 3600)} hours
             </button>
           ) : null}
@@ -127,21 +137,22 @@ export function RelationshipScreen({
         </>
       ) : (
         <>
-          <button type="button" className="stop" disabled>
-            Already stopped
-          </button>
+          {view.canRenew ? (
+            <button type="button" className="btn btn--primary" onClick={() => onRenew(status.id)}>
+              Start it again for another {Math.round(relationship.leaseSeconds / 3600)} hours
+            </button>
+          ) : (
+            <button type="button" className="btn" disabled>
+              Already stopped
+            </button>
+          )}
           <p className="note">
             {status.state === "Revoked"
-              ? "You stopped this. Nothing can bring it back — set up a new relationship instead."
+              ? "You stopped this. Nothing brings it back — set up a new relationship instead."
               : status.state === "Ended"
                 ? "The shop closed this relationship."
                 : "This lapsed on its own because nothing renewed it. That is how it is meant to fail."}
           </p>
-          {view.canRenew ? (
-            <button type="button" className="secondary" onClick={() => onRenew(status.id)}>
-              Start it again for another {Math.round(relationship.leaseSeconds / 3600)} hours
-            </button>
-          ) : null}
         </>
       )}
 

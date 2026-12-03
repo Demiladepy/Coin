@@ -12,7 +12,16 @@ export const DOMAIN = "vinoteca.example";
 export const CAP = 6_000n;
 export const SECRET = "a-shop-secret-at-least-32-characters-long";
 export const NOW = new Date("2026-12-01T12:00:00.000Z");
-export const LEASE_EXPIRY = new Date("2026-12-02T12:00:00.000Z");
+/**
+ * Relative to the real clock, not a fixed date.
+ *
+ * This was `2026-12-02T12:00:00Z` — a date that was comfortably in the future
+ * when it was written and silently became the past, at which point the action
+ * tokens it issues are genuinely expired and the Express adapter's tests start
+ * failing for a reason that has nothing to do with the code. A lease is a
+ * duration from now; the fixture has to be one too.
+ */
+export const LEASE_EXPIRY = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
 export function terms(overrides: Partial<CoinTerms> = {}): CoinTerms {
   return {

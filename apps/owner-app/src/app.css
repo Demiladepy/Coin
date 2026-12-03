@@ -12,323 +12,650 @@ html {
 
 body {
   margin: 0;
-  background: var(--paper);
+  background: var(--bg);
   color: var(--ink);
   font-family: var(--sans);
-  font-size: var(--step-0);
+  font-size: var(--text-base);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
 
-button {
+button,
+input,
+select {
   font: inherit;
   color: inherit;
+}
+
+button {
   touch-action: manipulation;
 }
 
 :focus-visible {
-  outline: 2px solid var(--copper);
+  outline: 2px solid var(--blue);
   outline-offset: 2px;
+  border-radius: var(--r-xs);
 }
 
-/* Money and time are set in the engraved face, with lining figures that line
-   up in a column. Nowhere else: headlines are sans. */
-.amount,
-.when {
-  font-family: var(--serif);
-  font-variant-numeric: tabular-nums lining-nums;
-  letter-spacing: 0;
-}
-
-.account {
+/* Accounts and hashes: the only thing left in monospace, because they are the
+   only thing a person compares character by character. */
+.mono {
   font-family: var(--mono);
-  font-size: var(--step--1);
+  font-size: 0.8125em;
+  letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
 
-.label {
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.12em;
+/* Amounts line up in a column. One family, so this is a numeric feature, not a
+   second typeface. */
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The letterspaced micro-label from both references. */
+.eyebrow {
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--ink-faint);
 }
 
+/* --- shell ---------------------------------------------------------------- */
+
 .shell {
-  max-inline-size: 36rem;
+  max-inline-size: 34rem;
   margin: 0 auto;
-  padding: var(--space-5) var(--space-4) var(--space-7);
+  padding: var(--space-5) var(--space-4) var(--space-8);
 }
 
-/* --- masthead ------------------------------------------------------------- */
-
-.masthead {
+.topbar {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
-  padding-block-end: var(--space-3);
-  border-block-end: 1.5px solid var(--ink);
+  padding-block-end: var(--space-6);
 }
 
-.masthead h1 {
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-lg);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.wordmark svg {
+  display: block;
+}
+
+h1,
+h2 {
   margin: 0;
-  font-size: var(--step-2);
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
   text-wrap: balance;
 }
 
-.masthead__count {
-  font-family: var(--serif);
-  font-variant-numeric: tabular-nums lining-nums;
-  color: var(--ink-soft);
+h1 {
+  font-size: var(--text-3xl);
 }
 
-/* --- the ledger ----------------------------------------------------------- *
- * Ruled rows, not cards. Each row is a button, so the container earns its
- * interactivity; the rule between rows is the ledger's own device.           */
-
-.ledger {
-  margin: 0;
-  padding: 0;
-  list-style: none;
+h2 {
+  font-size: var(--text-xl);
 }
 
-/* Two columns, not three. At 375px a third column for the amount squeezes the
-   middle until the state wraps mid-phrase and the amount runs off the edge, so
-   the entry stacks the way a ledger line actually reads: who, how much, state. */
-.ledger__row {
-  display: grid;
-  grid-template-columns: 3.5rem minmax(0, 1fr);
+.lede {
+  margin: var(--space-3) 0 0;
+  color: var(--ink-muted);
+  font-size: var(--text-lg);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.centered {
+  text-align: center;
+}
+
+/* --- progress segments (the onboarding bar in the reference) --------------- */
+
+.progress {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-1);
+  padding-block-end: var(--space-7);
+}
+
+.progress span {
+  inline-size: 2.25rem;
+  block-size: 3px;
+  border-radius: var(--r-pill);
+  background: var(--border);
+  transition: background-color var(--duration) var(--ease-out);
+}
+
+.progress span.is-done {
+  background: var(--ink);
+}
+
+/* --- buttons -------------------------------------------------------------- *
+ * One shape, four jobs. The chip on the right is the references' signature
+ * move: it tells you the keyboard works, which is the whole promise of a
+ * product built for people who live in it.                                    */
+
+.btn {
+  display: inline-flex;
   align-items: center;
-  gap: var(--space-4);
+  justify-content: center;
+  gap: var(--space-2);
   inline-size: 100%;
-  min-block-size: 4.5rem;
-  padding: var(--space-3) var(--space-2);
+  min-block-size: 3.25rem;
+  padding-inline: var(--space-5);
+  border: 1px solid transparent;
+  border-radius: var(--r);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    opacity var(--duration-fast) var(--ease-out);
+}
+
+.btn:active {
+  transform: translateY(0.5px);
+}
+
+.btn--primary {
+  background: var(--blue);
+  color: #fff;
+}
+
+.btn--primary:hover {
+  background: var(--blue-hover);
+}
+
+.btn--primary:active {
+  background: var(--blue-active);
+}
+
+/* Stop is the one thing here that cannot be undone, so it gets the one colour
+   that means that. Blue would have said "go ahead"; black would have said
+   nothing at all. */
+.btn--danger {
+  background: var(--red);
+  color: #fff;
+}
+
+.btn--danger:hover {
+  background: var(--red-hover);
+}
+
+.btn--secondary {
+  background: var(--bg);
+  border-color: var(--border-strong);
+  color: var(--ink);
+}
+
+.btn--secondary:hover {
+  background: var(--surface);
+}
+
+.btn--ghost {
+  min-block-size: 2.75rem;
+  background: none;
+  color: var(--ink-muted);
+  font-size: var(--text-base);
+  font-weight: 500;
+}
+
+.btn--ghost:hover {
+  color: var(--ink);
+}
+
+.btn:disabled {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--ink-faint);
+  cursor: not-allowed;
+}
+
+.btn:disabled .key {
+  border-color: var(--border);
+  color: var(--ink-faint);
+}
+
+.btn + .btn {
+  margin-block-start: var(--space-3);
+}
+
+/* The keyboard chip. On a coloured button it is drawn in the button's own
+   foreground; on a grey one it borrows the border. */
+.key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 1.75rem;
+  block-size: 1.5rem;
+  padding-inline: var(--space-2);
+  border: 1px solid currentColor;
+  border-radius: var(--r-xs);
+  opacity: 0.55;
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.btn--primary .key,
+.btn--danger .key {
+  border-color: rgb(255 255 255 / 0.45);
+  opacity: 0.9;
+}
+
+/* The chip sits at the right edge, so the label stays optically centred. */
+.btn--wide {
+  justify-content: space-between;
+}
+
+.btn--wide > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* --- option tiles (the role picker in the reference) ---------------------- */
+
+.options {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-3);
+}
+
+@media (min-width: 30rem) {
+  .options--two {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-block-size: 3.5rem;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid transparent;
+  border-radius: var(--r);
+  background: var(--surface);
+  text-align: start;
+  font-size: var(--text-base);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
+}
+
+.option:hover {
+  background: var(--surface-hover);
+}
+
+.option[aria-pressed="true"],
+.option[data-selected="true"] {
+  border-color: var(--ink);
+  background: var(--bg);
+}
+
+.option__num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 1.5rem;
+  block-size: 1.5rem;
+  border-radius: var(--r-xs);
+  background: var(--bg);
+  color: var(--ink-faint);
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+}
+
+.option[data-selected="true"] .option__num,
+.option[aria-pressed="true"] .option__num {
+  background: var(--ink);
+  color: #fff;
+}
+
+/* --- grouped card (the feature list in the reference) --------------------- */
+
+.group {
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  overflow: clip;
+}
+
+.group__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  inline-size: 100%;
+  padding: var(--space-4);
   border: 0;
-  border-block-end: 1px solid var(--rule);
+  border-block-end: 1px solid var(--border);
   background: none;
   text-align: start;
-  cursor: pointer;
+  font: inherit;
   transition: background-color var(--duration-fast) var(--ease-out);
 }
 
-.ledger__row:hover {
-  background: var(--paper-raised);
+.group__row:last-child {
+  border-block-end: 0;
 }
 
-.ledger__entry {
-  display: block;
+button.group__row {
+  cursor: pointer;
+}
+
+button.group__row:hover {
+  background: var(--surface);
+}
+
+.group__icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--ink-muted);
+}
+
+.group__body {
+  flex: 1;
   min-inline-size: 0;
 }
 
-.ledger__where {
+.group__title {
   display: block;
-  font-family: var(--mono);
-  font-size: var(--step-0);
-  color: var(--ink);
+  font-weight: 550;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.ledger__agent {
-  /* A name the owner gave it, not an account: it belongs in the prose face. */
-  font-family: var(--sans);
-  font-size: var(--step--1);
-  color: var(--ink-faint);
-}
-
-.ledger__state {
+.group__meta {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  margin-block-start: 3px;
-  font-size: var(--step--1);
-  color: var(--ink-soft);
+  margin-block-start: 2px;
+  color: var(--ink-muted);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-/* Status has a dot *and* a word. Never the dot alone. */
-.dot {
-  inline-size: 6px;
-  block-size: 6px;
-  border-radius: 50%;
+.group__amount {
   flex: none;
-  background: var(--void);
+  text-align: end;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
-.dot--live {
-  background: var(--live);
-}
-
-.dot--expiring {
-  background: var(--expiring);
-}
-
-.dot--pending {
-  background: var(--ink-faint);
-}
-
-.ledger__amount {
+.group__amount small {
   display: block;
-  margin-block-start: 1px;
+  color: var(--ink-faint);
+  font-size: var(--text-xs);
+  font-weight: 400;
 }
 
-.ledger__left {
-  font-family: var(--serif);
-  font-variant-numeric: tabular-nums lining-nums;
-  font-size: var(--step-1);
-}
-
-.ledger__of {
-  font-size: var(--step--1);
+.chev {
+  flex: none;
   color: var(--ink-faint);
 }
 
-.ledger__empty {
-  padding: var(--space-6) 0;
-  color: var(--ink-soft);
-  text-wrap: pretty;
+/* --- status --------------------------------------------------------------- */
+
+.dot {
+  inline-size: 7px;
+  block-size: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--void);
 }
 
-/* --- relationship screen -------------------------------------------------- */
+.dot--live { background: var(--live); }
+.dot--expiring { background: var(--expiring); }
+.dot--pending { background: var(--ink-faint); }
 
-.back {
+/* The soft chip from the reference's "7 days free". */
+.pill {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  min-block-size: 2.75rem;
-  border: 0;
-  background: none;
-  padding: 0;
-  color: var(--ink-soft);
-  cursor: pointer;
+  padding: 0.3rem var(--space-3);
+  border-radius: var(--r-pill);
+  background: var(--blue-soft);
+  color: var(--blue);
+  font-size: var(--text-sm);
+  font-weight: 550;
 }
 
-.back:hover {
-  color: var(--ink);
+.pill--muted {
+  background: var(--surface);
+  color: var(--ink-muted);
 }
+
+.pill--danger {
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+/* --- segmented toggle ----------------------------------------------------- */
+
+.segmented {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+}
+
+.segmented button {
+  min-block-size: 2.25rem;
+  padding-inline: var(--space-4);
+  border: 0;
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--ink-muted);
+  font-size: var(--text-sm);
+  font-weight: 550;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.segmented button[aria-pressed="true"] {
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: var(--shadow-sm);
+}
+
+/* --- the stage: one relationship ------------------------------------------ */
 
 .stage {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--space-4);
-  padding-block: var(--space-6) var(--space-5);
+  padding-block: var(--space-6) var(--space-6);
 }
 
-.stage__headline {
-  margin: 0;
-  font-size: var(--step-2);
-  font-weight: 600;
-  line-height: 1.25;
-  letter-spacing: -0.01em;
+.stage h1 {
+  font-size: var(--text-2xl);
   text-align: center;
-  text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 
-.stage__detail {
-  margin: 0;
-  color: var(--ink-soft);
+.stage__state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: calc(var(--space-2) * -1) 0 0;
+  color: var(--ink-muted);
+  font-size: var(--text-sm);
+  font-weight: 550;
+}
+
+.stage .lede {
+  font-size: var(--text-base);
   text-align: center;
-  text-wrap: pretty;
+}
+
+.backlink {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: 2.5rem;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--ink-muted);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.backlink:hover {
+  color: var(--ink);
 }
 
 /* --- facts ---------------------------------------------------------------- */
 
 .facts {
   margin: 0 0 var(--space-5);
-  border-block-start: 1.5px solid var(--ink);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  overflow: clip;
 }
 
-.facts__row {
-  display: grid;
-  grid-template-columns: 1fr auto;
+.facts > div {
+  display: flex;
   align-items: baseline;
+  justify-content: space-between;
   gap: var(--space-4);
-  padding-block: var(--space-3);
-  border-block-end: 1px solid var(--rule);
+  padding: var(--space-3) var(--space-4);
+  border-block-end: 1px solid var(--border);
 }
 
-.facts__row dt {
-  color: var(--ink-soft);
+.facts > div:last-child {
+  border-block-end: 0;
 }
 
-.facts__row dd {
+.facts dt {
+  color: var(--ink-muted);
+  font-size: var(--text-sm);
+}
+
+.facts dd {
   margin: 0;
   text-align: end;
-}
-
-/* --- the hero: Stop ------------------------------------------------------- *
- * Ink, not copper: copper is the coin's metal, and a destructive action should
- * not borrow the colour of the thing it destroys. Weight and size carry the
- * gravity instead — full width, 3.5rem tall, reachable with a thumb.          */
-
-.stop {
-  display: block;
-  inline-size: 100%;
-  min-block-size: 3.5rem;
-  border: 1.5px solid var(--ink);
-  border-radius: var(--radius-control);
-  background: var(--ink);
-  color: var(--paper);
-  font-size: var(--step-1);
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  cursor: pointer;
-  transition:
-    background-color var(--duration-fast) var(--ease-out),
-    transform 90ms var(--ease-out);
-}
-
-.stop:hover {
-  background: #000;
-}
-
-.stop:active {
-  transform: scale(0.99);
-}
-
-.stop:disabled {
-  border-color: var(--rule-strong);
-  background: var(--rule);
-  color: var(--ink-faint);
-  cursor: not-allowed;
-  transform: none;
-}
-
-.secondary {
-  display: block;
-  inline-size: 100%;
-  min-block-size: 2.75rem;
-  margin-block-start: var(--space-3);
-  border: 1px solid var(--rule-strong);
-  border-radius: var(--radius-control);
-  background: none;
-  cursor: pointer;
-  transition: border-color var(--duration-fast) var(--ease-out);
-}
-
-.secondary:hover {
-  border-color: var(--ink-soft);
-}
-
-.secondary:disabled {
-  color: var(--ink-faint);
-  cursor: not-allowed;
+  font-weight: 550;
 }
 
 .note {
-  margin-block-start: var(--space-3);
+  margin-block-start: var(--space-4);
   color: var(--ink-faint);
-  font-size: var(--step--1);
+  font-size: var(--text-sm);
   text-align: center;
   text-wrap: pretty;
 }
 
-/* --- confirmation --------------------------------------------------------- *
- * A bottom sheet on a phone, because that is where the thumb already is.      */
+/* --- fields --------------------------------------------------------------- */
+
+.field {
+  display: block;
+  margin-block-end: var(--space-4);
+  text-align: start;
+}
+
+.field__label {
+  display: block;
+  margin-block-end: var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 550;
+}
+
+.field input,
+.field select {
+  inline-size: 100%;
+  min-block-size: 3rem;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r);
+  background: var(--bg);
+  transition: border-color var(--duration-fast) var(--ease-out);
+}
+
+.field input:hover,
+.field select:hover {
+  border-color: var(--ink-faint);
+}
+
+.field input:focus-visible,
+.field select:focus-visible {
+  outline: none;
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px var(--blue-soft);
+}
+
+.field input[aria-invalid="true"] {
+  border-color: var(--red);
+}
+
+.field__hint,
+.field__error {
+  display: block;
+  margin-block-start: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.field__hint { color: var(--ink-faint); }
+.field__error { color: var(--red); }
+
+.row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}
+
+/* The amount, shown the size it deserves. */
+.amount-display {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin-block-end: var(--space-4);
+}
+
+.amount-display strong {
+  font-size: var(--text-3xl);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.amount-display span {
+  color: var(--ink-muted);
+  font-size: var(--text-lg);
+}
+
+/* --- the statement sheet -------------------------------------------------- *
+ * The one borrowed move from the second reference: a dark, full-bleed block
+ * used exactly once, for the one act in this product that cannot be undone.   */
 
 .sheet-backdrop {
   position: fixed;
@@ -337,55 +664,83 @@ button {
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  background: #17171b66;
-  animation: fade-in var(--duration-default) var(--ease-out);
+  background: rgb(13 13 15 / 0.45);
+  animation: fade var(--duration) var(--ease-out);
   overscroll-behavior: contain;
+}
+
+@media (min-width: 34rem) {
+  .sheet-backdrop {
+    align-items: center;
+    padding: var(--space-4);
+  }
 }
 
 .sheet {
   inline-size: 100%;
-  max-inline-size: 36rem;
-  padding: var(--space-5) var(--space-4) var(--space-6);
-  border-block-start: 1.5px solid var(--ink);
-  background: var(--paper);
-  animation: sheet-in var(--duration-slow) var(--ease-out);
+  max-inline-size: 30rem;
+  padding: var(--space-6) var(--space-5) var(--space-5);
+  border-start-start-radius: var(--r-lg);
+  border-start-end-radius: var(--r-lg);
+  background: var(--ink);
+  color: #fff;
+  box-shadow: var(--shadow-lg);
+  animation: rise var(--duration-slow) var(--ease-out);
+}
+
+@media (min-width: 34rem) {
+  .sheet {
+    border-radius: var(--r-lg);
+  }
 }
 
 .sheet h2 {
-  margin: 0 0 var(--space-3);
-  font-size: var(--step-2);
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  text-wrap: balance;
+  font-size: var(--text-2xl);
+  margin-block-end: var(--space-3);
 }
 
 .sheet p {
-  margin: 0 0 var(--space-3);
-  color: var(--ink-soft);
+  margin: 0 0 var(--space-4);
+  color: rgb(255 255 255 / 0.66);
   text-wrap: pretty;
 }
 
-.sheet__consequences {
-  margin: 0 0 var(--space-5);
-  padding-inline-start: var(--space-5);
-  color: var(--ink-soft);
+.sheet ul {
+  margin: 0 0 var(--space-6);
+  padding: 0;
+  list-style: none;
 }
 
-.sheet__consequences li + li {
-  margin-block-start: var(--space-2);
+.sheet li {
+  display: flex;
+  gap: var(--space-3);
+  padding-block: var(--space-2);
+  color: rgb(255 255 255 / 0.82);
+  font-size: var(--text-sm);
 }
 
-@keyframes fade-in {
-  from {
-    opacity: 0;
-  }
+.sheet li svg {
+  flex: none;
+  margin-block-start: 2px;
+  color: rgb(255 255 255 / 0.4);
 }
 
-@keyframes sheet-in {
-  from {
-    transform: translateY(1.5rem);
-    opacity: 0;
-  }
+.sheet .btn--secondary {
+  background: transparent;
+  border-color: rgb(255 255 255 / 0.22);
+  color: #fff;
+}
+
+.sheet .btn--secondary:hover {
+  background: rgb(255 255 255 / 0.08);
+}
+
+@keyframes fade {
+  from { opacity: 0; }
+}
+
+@keyframes rise {
+  from { transform: translateY(1.25rem); opacity: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -395,108 +750,13 @@ button {
   }
 }
 
-/* --- setup ---------------------------------------------------------------- */
+/* --- empty ---------------------------------------------------------------- */
 
-.field {
-  display: block;
-  margin-block-end: var(--space-4);
-}
-
-.field__label {
-  display: block;
-  margin-block-end: var(--space-1);
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--ink-faint);
-}
-
-.field input,
-.field select {
-  inline-size: 100%;
-  min-block-size: 2.75rem;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--rule-strong);
-  border-radius: var(--radius-control);
-  background: var(--paper-raised);
-  color: var(--ink);
-  font: inherit;
-  transition: border-color var(--duration-fast) var(--ease-out);
-}
-
-.field input:hover,
-.field select:hover {
-  border-color: var(--ink-faint);
-}
-
-.field input.account,
-.field input.amount {
-  font-variant-numeric: tabular-nums lining-nums;
-}
-
-.field__hint {
-  display: block;
-  margin-block-start: var(--space-1);
-  color: var(--ink-faint);
-  font-size: var(--step--1);
-}
-
-.field__error {
-  display: block;
-  margin-block-start: var(--space-1);
-  color: var(--copper);
-  font-size: var(--step--1);
-}
-
-.row-2 {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-4);
-}
-
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.chip {
-  min-block-size: 2.5rem;
-  padding-inline: var(--space-4);
-  border: 1px solid var(--rule-strong);
-  border-radius: 999px;
-  background: none;
-  cursor: pointer;
-  transition:
-    border-color var(--duration-fast) var(--ease-out),
-    background-color var(--duration-fast) var(--ease-out);
-}
-
-.chip[aria-pressed="true"] {
-  border-color: var(--ink);
-  background: var(--ink);
-  color: var(--paper);
-}
-
-/* The sentence the human is actually agreeing to. Set as a quotation, because
-   that is what it is — their own words, read back to them. */
-.statement {
-  margin: var(--space-5) 0;
-  padding: var(--space-4);
-  border-inline-start: 2px solid var(--ink);
-  background: var(--paper-raised);
-}
-
-.statement p {
-  margin: 0;
-  font-family: var(--serif);
-  font-size: var(--step-1);
-  line-height: 1.5;
+.empty {
+  padding: var(--space-7) var(--space-4);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--r-lg);
+  color: var(--ink-muted);
+  text-align: center;
   text-wrap: pretty;
-}
-
-.statement .label {
-  display: block;
-  margin-block-end: var(--space-2);
 }

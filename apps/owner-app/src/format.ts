@@ -22,3 +22,21 @@ export function dateWords(when: Date): string {
     minute: "2-digit",
   }).format(when);
 }
+
+/**
+ * `4 min left`, `20 hr left`, `3 days left`.
+ *
+ * The list needs the lease in a few characters: the long form wrapped to two
+ * lines and made every row a different height. The relationship screen still
+ * uses the full sentence, where there is room for it.
+ */
+export function compactLease(expiry: Date, now: Date): string {
+  const seconds = Math.max(0, Math.floor((expiry.getTime() - now.getTime()) / 1000));
+  if (seconds === 0) return "lapsed";
+  if (seconds < 60) return `${seconds}s left`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} min left`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return `${hours} hr left`;
+  return `${Math.floor(hours / 24)} days left`;
+}

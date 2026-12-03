@@ -345,6 +345,31 @@ and the strict parse happens at the edge where addresses enter the system.
 **Worth knowing before the demo:** any address typed into a config file by hand
 will be rejected. Copy them from the wallet.
 
+## 14. A fixture date that was in the future became the past
+
+**[FIXED 3 Dec]** — and it will happen again to anyone who writes one.
+
+`packages/shop/test/helpers.ts` pinned `LEASE_EXPIRY` to
+`2026-12-02T12:00:00Z`. It was comfortably in the future when written on
+1 December. On 3 December the suite started failing: the action tokens it
+issues were genuinely expired, so the Express adapter answered `401` where the
+test expected `403`, and nothing about the code had changed.
+
+Only that one fixture broke, and the reason is worth knowing. The pure
+`checkCoinAction` takes a `now`, so every test of it is deterministic whatever
+the date. `coinGuard`, the Express adapter, has no clock to inject — in
+production you always want the real one — so it is the single place where a
+fixture meets the real clock. **A lease is a duration from now, so a fixture
+for one has to be a duration too**, and it now is.
+
+The absolute dates left in `@coin/authority` and `@coin/owner` tests are safe:
+every one of them is paired with an explicit `now` passed to the function under
+test. Worth checking that pairing before adding another.
+
+**Relevant to the demo week:** anything date-pinned will drift under you
+between now and the 9th. The core gate's rehearsal world has its own virtual
+clock and is immune.
+
 ---
 
 ## Schedule risks
