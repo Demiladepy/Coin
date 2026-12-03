@@ -1,0 +1,71 @@
+# Claims ledger
+
+Every public claim Coin makes, and the artifact that backs it. A claim with no
+evidence column filled in is **not yet true** and is listed anyway, because the
+empty rows are the work that is left.
+
+Reproduce anything in the Evidence column from a clean checkout:
+
+```powershell
+pnpm install; pnpm -r build; pnpm -r test
+```
+
+```powershell
+cd contracts/coin-relationships; cargo test --test tests
+```
+
+Last verified: **3 Dec 2026**, commit `e5447ca`.
+
+---
+
+## Proven
+
+| Claim | Evidence |
+|---|---|
+| The contract enforces authority, not the shop's goodwill | 29 integration tests, `contracts/coin-relationships/tests/tests.rs` — `cargo test --test tests` → `29 passed` |
+| A revoke takes effect immediately and cannot be undone | test `revoke_is_immediate_and_terminal` |
+| A revoked relationship still answers `resolve`, so a shop learns *why* it was refused | test `resolve_still_answers_after_revoke` |
+| A relationship needs two signatures to begin — the owner's and the shop's | test `two_signature_accept` |
+| A stranger cannot spend against someone else's relationship | test `stranger_is_rejected` |
+| Owner, agent and shop must be three different accounts | test `roles_must_differ` |
+| A recorded spend is bound to the exact policy the shop checked against | test `spend_is_bound_to_the_policy_hash` |
+| The renewal key can renew and nothing else — it cannot revoke, widen, or extend past the maximum lease | test `renewer_may_only_renew`, plus `packages/renewer` (33 tests) |
+| No renewal can grant more than the 7-day maximum lease, however often it runs | `renew` replaces the lease rather than extending it — `contracts/coin-relationships/src/lib.rs`, and `packages/renewer/test` |
+| The tenth rule refuses a payment that is revoked, lapsed, over cap, or out of policy scope — before settlement and again before it | `packages/authority` (39 tests), `packages/shop` (68 tests) |
+| Authority fails closed; bookkeeping fails open | `packages/shop/test/extension.test.ts` — a failed `record_spend` can fail the settle closed or fulfil-and-flag; a failed receipt signature never fails a payment |
+| Coin's offers and receipts are x402's `offer-receipt` format, not a private one | `packages/receipts/test/interop.test.ts` — verified with upstream's `verifyOfferSignatureJWS` / `verifyReceiptSignatureJWS`, read with upstream's `extractOfferPayload` / `extractReceiptPayload`, and upstream's canonicalizer produces byte-identical output |
+| A stranger can check a Coin receipt with no Coin code | `node scripts/check-receipt.mjs http://localhost:4021` against a running shop — imports only `@x402/extensions/offer-receipt` |
+| A shop's signing key is authorized by its own domain, not merely valid | `did:web` resolved from the shop's served `/.well-known/did.json`; the document's `id`, its `assertionMethod` list and the key-id digest are all checked — `packages/receipts/src/did.ts`, `apps/wine-shop/test/app.test.ts` |
+| Changing one digit of a receipt's amount makes it stop verifying | `scripts/check-receipt.mjs` asserts this, and fails if it ever verifies |
+| The whole workspace typechecks under `strict` + `exactOptionalPropertyTypes` | `pnpm -r typecheck` → no errors |
+| 479 TypeScript tests across 14 projects, plus 29 contract tests | `pnpm -r test`; `cargo test --test tests` |
+| The owner app loads no chain code until you connect a wallet | Vite build output: main bundle 257.87 kB / 81.05 kB gzipped, `runtime` chunk 1,114.05 kB loaded on connect only |
+| Hashing stays out of the browser | `@coin/owner/browser` and `@coin/authority/browser` exclude `node:crypto` and Cedar's WASM — see their entry points |
+
+## Not yet proven — the work that is left
+
+| Claim we want to make | What is missing |
+|---|---|
+| The contract is deployed and you can read it on the explorer | No testnet deploy yet. Needs the five funded accounts in `05-errands.md`. |
+| A real payment settled on Concordium testnet, under a real relationship, and here is the hash | Nothing has moved on chain. **First priority.** |
+| A verified human consented to this relationship, and the consent is anchored on chain | Finding #6: the anchor currently proves nothing. Setup does not run Verify & Access. |
+| The shop checks the agent is live in the CIS-8004 Agent Registry | `isAgentActive` is a real dependency with a stub behind it (`async () => true`). The seam exists; the connection does not. |
+| The agent is identified by its registry `did:ccd` | Not referenced anywhere yet. |
+| There is a live URL a judge can open | Nothing deployed. |
+| There is a believable route to mainnet | Mainnet is currently filed as a bonus rather than argued for. |
+| An unmodified x402 agent pays through the gate end to end | The gate works in rehearsal; it has never run against a real facilitator. |
+
+## Claims we deliberately do not make
+
+Listed because a reader should know where the limits are, and because each of
+these is somewhere a similar project might overclaim.
+
+| Not claimed | Why |
+|---|---|
+| Coin stops a compromised agent from spending its own money | It governs what a *shop* will accept. An agent holding its own keys can always send its own funds somewhere else. |
+| A receipt is authority | Authority is the relationship, on chain. A receipt is evidence — a shop bound to a story it cannot later change. |
+| Reputation tells you an agent is trustworthy | It says an agent has been trusted before, by whom, for how much, over how long — and names every way the evidence is thin. There is no score. |
+| The consent wording is on chain | Per Concordium's own answer, the wording is defined by the use case and is *not* visible on chain. Coin anchors a hash, and says so. |
+| AP2 mandates carry a spending limit | They do not. AP2's `IntentMandate` has no amount field at all — finding #19. Coin suggests a cap from a cart total and never silently applies one. |
+| The dev-mode shop demonstrates authority | It demonstrates the policy, the terms hash and the refusals. The relationship is a variable, and the server says so on every boot. |
+| A receipt proves anything after the shop rotates its key | A `did:web` document attests to the present. Upstream says so too; Coin does not fix it. |
