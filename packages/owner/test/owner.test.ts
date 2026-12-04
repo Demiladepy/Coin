@@ -165,13 +165,22 @@ describe("the consent anchor", () => {
     expect(hashConsent(prepared.consent)).toBe(prepared.consentAnchor);
   });
 
-  it("points at a real on-chain identity event when Verify & Access gave us one", () => {
-    // This is what makes the anchor mean something — findings #6.
-    const anchor = "f".repeat(64);
-    const withProof = prepare({}, { verificationAnchor: anchor });
+  it("points at a real on-chain identity event when one was obtained", () => {
+    // This is what makes the anchor mean something — finding #6. The anchor,
+    // the record hash and the verifier travel together, because any one of
+    // them alone is uncheckable.
+    const verification = {
+      anchor: "f".repeat(64),
+      recordHash: "a".repeat(64),
+      verifier: "3whdieGHx43KKRwQYbC5pAUdmWZ61B7yreNRU9i36MtdCvajR8",
+    };
+    const withProof = prepare({}, { verification });
     const without = prepare();
-    expect(withProof.consent.verificationAnchor).toBe(anchor);
+    expect(withProof.consent.verification).toEqual(verification);
     expect(withProof.consentAnchor).not.toBe(without.consentAnchor);
+    // A consent with no proof must not be able to masquerade as one that has
+    // it: the chain records which kind was agreed.
+    expect(without.consent.verification).toBeUndefined();
   });
 
   it("changes if any word of the consent changes", () => {

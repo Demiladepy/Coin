@@ -224,6 +224,43 @@ look it up: CIS-8004 is contract **12802.0** on testnet and **10082.0** on
 mainnet. The testnet address is not in Concordium's documentation — see
 finding #25.
 
+## Errand 8 — Verify & Access, so the consent anchor has something to anchor
+
+The whole check is built and it runs against the real chain today — try it:
+
+```powershell
+node scripts/check-consent.mjs
+```
+
+What is missing is one transaction: Coin has never written an anchor of its
+own. Three things are needed, in this order.
+
+**1. A funded verifier account.** Not the owner account and not the agent
+account — a fourth one, which only ever writes anchors. It is in the errand 2
+list. Each anchor costs about €0.02 in CCD, so a small balance lasts the
+demo and beyond. Once it exists I can write a real anchor and the script above
+turns every refusal into a tick.
+
+**2. A Reown project id**, free, at the Reown Cloud Dashboard. This is what
+lets the owner app open the Concordium ID app on a phone and request the
+proof. Register an application and hand me the project id — it is a public
+identifier, so it is safe in `.env` and safe to say out loud.
+
+**3. The Concordium Verifier Service**, a Docker container Concordium
+publishes. It validates the zero-knowledge proof and answers verified or
+failed. It is self-hosted on purpose: the proof never leaves our side until
+it has been reduced to a predicate. This is the biggest of the three and the
+one worth asking Concordium's Discord about if the image is not public.
+
+Steps 1 and 2 alone are enough to demonstrate the anchor end to end with a
+hand-run proof. Step 3 is what makes it a product rather than a demonstration,
+and it is the right thing to say in the video either way.
+
+Worth knowing, because it caught me out: **the owner does not write the
+anchor.** Coin does. The pattern is that the service provider keeps the record
+and notarises it, which is why there is a verifier account at all. See
+finding #6.
+
 ## What happens the moment errand 2 is done
 
 Nothing waits on me. These are written and will run as soon as there are keys:

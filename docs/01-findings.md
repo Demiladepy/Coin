@@ -179,18 +179,60 @@ security judge will call this.
 **Fix:** include a 32-byte random salt in the hashed document, held by owner and
 shop. One line, and the privacy claim becomes true.
 
-## 6. The consent anchor currently proves nothing
+## 6. The consent anchor proved nothing, and now it has something to prove
 
-**[OPEN]**
+**[CLOSED]** — `packages/consent`, 40 tests, and `scripts/check-consent.mjs`
+runs the check against the real chain.
 
-`consent_anchor` is whatever the owner's app chooses to put there. Nothing ties
-it to a Verify & Access proof, to the owner's identity, or to a human at all.
-"How do I know a human consented?" → "we hashed a string" is a bad answer.
+**What was wrong.** `consent_anchor` was whatever the owner's app chose to put
+there. Nothing tied it to a proof, to an identity, or to a human. "How do I
+know a human consented?" answered with "we hashed a string" is not an answer,
+and it would have been the first thing a judge pushed on.
 
-**Fix:** have the consent document include the **Verification Audit Anchor
-transaction hash** that Verify & Access writes on-chain, and show that link in
-the owner app and the video. The anchor then points at a real on-chain identity
-event, which is exactly the "depth of integration" the first criterion asks for.
+**What the fix had to respect.** Concordium's Verify and Access pattern has
+three parts, and reading the documentation properly changed the design:
+
+- the **VAR** is the *provider's* private record that a check happened — no
+  personal data in it;
+- the **VAA** is a transaction the *provider's* backend writes carrying a hash
+  of the VAR, costing about €0.02;
+- the audit is: hash the VAR, compare to the anchor.
+
+The important correction is whose transaction it is. The owner does not write
+the anchor; the service provider does. In Coin the provider is Coin — a person
+proving they are real before authorising an agent *is* a verification flow —
+so Coin keeps the record, anchors it, and names that anchor inside the consent
+document the relationship contract hashes.
+
+**The chain a stranger can now walk, with no Coin software and no node:**
+
+```
+contract.consent_anchor   == sha256(consent document)
+consent.verification      -> a finalised REGISTER_DATA transaction
+that transaction's data   == "coin-vaa-1:" + sha256(verification record)
+the verification record   -> says this owner proved these predicates, then
+```
+
+Fourteen distinct refusals, in that order, each stopping at the first link that
+does not hold. Two are worth naming because they catch things the obvious
+implementation misses:
+
+- **`anchor_wrong_sender`** — a real, finalised, correctly shaped anchor
+  written by somebody else is not this consent's anchor. The live script
+  demonstrates exactly this against a genuine 2021 mainnet transaction.
+- **`anchored_after_consent`** — every piece genuine, assembled in the wrong
+  order. A proof anchored after the consent cannot be what the human was
+  shown.
+
+**No personal data, enforced rather than intended.** The record's `statements`
+must be predicate names: `age:over_18`, never a date of birth. The validator
+refuses anything else, because this document's hash goes on a public chain and
+cannot be withdrawn.
+
+**What is still open.** Running a production Verify and Access tenancy needs
+the self-hosted Verifier Service, a Reown project id and a funded account —
+errand 8. Until then no Coin anchor exists on chain, and `CLAIMS.md` says so
+rather than implying otherwise.
 
 ## 7. The residual revoke window is longer than "about one block"
 
@@ -749,6 +791,40 @@ from the service's own `contract_info` tool. Both are pinned in
 `packages/registry/src/caip.ts` rather than discovered at runtime: a shop that
 accepts whichever contract a service names has handed the choice of registry to
 that service.
+
+## 26. The audit Concordium's documentation describes cannot be performed from it
+
+Found while building `packages/consent`, and reported-worthy.
+
+The integration guide tells an auditor exactly what to do: *"an auditor will
+take your local VAR, run it through a hashing algorithm, and compare that hash
+to the one stored on the Concordium blockchain."* That is the whole value
+proposition of the anchor, and the documentation gives none of what performing
+it requires:
+
+- **which hashing algorithm.** "A hashing algorithm" is not a specification.
+- **what is hashed.** A record is an object; hashing one needs a canonical
+  byte form, and none is given. Two honest implementations will disagree about
+  key order and get different hashes for the same record.
+- **which transaction type carries the anchor.** `RegisterData` is the obvious
+  mechanism and the documentation never says so.
+- **how the hash sits in the payload.** Raw bytes? Hex? With a label?
+
+So an auditor handed a VAR and a transaction hash cannot complete the check the
+page promises. Coin had to specify all four, and does: SHA-256 over the same
+canonical JSON the terms use, written as a CBOR text string
+`coin-vaa-1:<64 hex>` in a `RegisterData` transaction. That follows the
+convention already visible on mainnet — the oldest data registrations are
+`label:sha256` as CBOR text — rather than inventing a container.
+
+**A trap inside the encoding, worth knowing about.** CBOR's text-string
+headers occupy 0x60–0x7f, which are also the ASCII characters `` ` `` through
+DEL. A plain-UTF-8 anchor beginning with `c` starts with byte 0x63, which
+reads as a perfectly plausible CBOR header announcing a three-character
+string. A decoder that branches on the first byte will silently truncate.
+Comparing the declared length against the bytes actually present is the only
+reliable discriminator, and it is why `readAnchorText` tries CBOR and falls
+back rather than choosing up front. It cost a failing test to notice.
 
 ## Schedule risks
 

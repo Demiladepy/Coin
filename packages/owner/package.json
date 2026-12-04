@@ -25,6 +25,7 @@
   },
   "dependencies": {
     "@coin/authority": "workspace:*",
+    "@coin/consent": "workspace:*",
     "@coin/policy": "workspace:*"
   }
 }

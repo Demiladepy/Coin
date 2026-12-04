@@ -1,44 +1,15 @@
-import { createHash } from "node:crypto";
+import type { ConsentDocument, VerificationReference } from "@coin/consent";
+import { hashConsent } from "@coin/consent";
 import type { CoinTerms } from "@coin/policy";
 import type { RelationshipChoices } from "./choices.js";
 import { SetupError, parseMajorUnits, writePolicy, writeStatement } from "./statement.js";
 import {
   assertValidTerms,
-  canonicalJson,
   createSalt,
   domainHash,
   normaliseDomain,
   policyHash,
 } from "@coin/policy";
-
-/**
- * The owner's consent, in the shape Concordium's Human Consent Request anchors.
- *
- * Piotr confirmed that Human Consent Request is an identity proof with consent
- * wording attached, anchored on-chain with the same audit-anchor pattern as
- * Verify & Access, and that the wording itself "is defined by the use-case, and
- * is not visible on chain". So the wording is ours to choose, and the anchor is
- * a hash of this document.
- *
- * `verificationAnchor` is what makes the consent anchor mean something. Without
- * it, the anchor is a hash of a string we wrote ourselves and proves nothing —
- * docs/01-findings.md #6. With the Verification Audit Anchor transaction from
- * Verify & Access in it, the consent points at a real on-chain identity event.
- */
-export interface ConsentDocument {
-  readonly version: 1;
-  /** What the human was shown and agreed to, word for word. */
-  readonly statement: string;
-  readonly owner: string;
-  readonly agent: string;
-  readonly shop: string;
-  /** The terms this consent is for. */
-  readonly policyHash: string;
-  /** RFC 3339, when the human said yes. */
-  readonly agreedAt: string;
-  /** The Verify & Access audit-anchor transaction hash, when there is one. */
-  readonly verificationAnchor?: string;
-}
 
 export interface PreparedRelationship {
   readonly terms: CoinTerms;
@@ -89,7 +60,15 @@ export function prepareRelationship(
   options: {
     readonly now?: Date;
     readonly salt?: string;
-    readonly verificationAnchor?: string;
+    /**
+     * The identity event behind this consent, when there is one.
+     *
+     * Optional, because a relationship can be set up without one and saying so
+     * is better than pretending. What is not optional is honesty about it: a
+     * consent with no verification hashes to a different anchor, so the chain
+     * records which kind it was.
+     */
+    readonly verification?: VerificationReference;
     readonly acceptWindowSeconds?: number;
   } = {},
 ): PreparedRelationship {
@@ -144,7 +123,7 @@ export function prepareRelationship(
     shop: choices.shop.account,
     policyHash: hash,
     agreedAt: now.toISOString(),
-    ...(options.verificationAnchor === undefined ? {} : { verificationAnchor: options.verificationAnchor }),
+    ...(options.verification === undefined ? {} : { verification: options.verification }),
   };
 
   return {
@@ -171,15 +150,4 @@ export function prepareRelationship(
       },
     },
   };
-}
-
-
-/**
- * The anchor the contract stores.
- *
- * Uses the same `canonicalJson` as the terms hash rather than a second
- * implementation: two ways to canonicalise is two ways to disagree.
- */
-export function hashConsent(consent: ConsentDocument): string {
-  return createHash("sha256").update(canonicalJson(consent), "utf8").digest("hex");
 }

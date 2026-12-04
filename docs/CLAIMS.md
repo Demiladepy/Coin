@@ -14,7 +14,7 @@ pnpm install; pnpm -r build; pnpm -r test
 cd contracts/coin-relationships; cargo test --test tests
 ```
 
-Last verified: **4 Dec 2026**, 526 TypeScript tests across 15 projects.
+Last verified: **4 Dec 2026**, 566 TypeScript tests across 16 projects.
 
 ---
 
@@ -38,11 +38,17 @@ Last verified: **4 Dec 2026**, 526 TypeScript tests across 15 projects.
 | A shop's signing key is authorized by its own domain, not merely valid | `did:web` resolved from the shop's served `/.well-known/did.json`; the document's `id`, its `assertionMethod` list and the key-id digest are all checked — `packages/receipts/src/did.ts`, `apps/wine-shop/test/app.test.ts` |
 | Changing one digit of a receipt's amount makes it stop verifying | `scripts/check-receipt.mjs` asserts this, and fails if it ever verifies |
 | The whole workspace typechecks under `strict` + `exactOptionalPropertyTypes` | `pnpm -r typecheck` → no errors |
-| 526 TypeScript tests across 15 projects, plus 29 contract tests | `pnpm -r test`; `cargo test --test tests` |
+| 566 TypeScript tests across 16 projects, plus 29 contract tests | `pnpm -r test`; `cargo test --test tests` |
 | The shop reads the live CIS-8004 Agent Registry on Concordium | `node scripts/check-registry.mjs` — reads a real agent off mainnet through Concordium's hosted service, prints its status, owner, payment wallet and Agent Card anchor |
 | Registration alone does not satisfy Coin's check | Same script: an impostor whose registry entry is perfectly valid is refused `wrong_owner`, because the token id is named in the signed terms rather than discovered from the payment — finding #24 |
 | The registry binding is inside the on-chain policy hash | `agentRegistry.tokenId` is a member of `CoinTerms`, which `policyHash` hashes — `packages/policy/src/terms.ts`, and `packages/policy/test/terms.test.ts` |
 | A registry that cannot be reached refuses rather than allows | `packages/registry` (47 tests) — `unreachable` is a distinct value from `absent` and is never cached |
+| A consent anchor can be walked back to an identity event, by a stranger | `node scripts/check-consent.mjs` — reads the real chain through the public explorer API, no node, no account, no keys |
+| The consent check refuses a real, finalised, correctly shaped anchor that is not this consent's | Same script, against a genuine 2021 mainnet `REGISTER_DATA`: `anchor_wrong_sender` |
+| A consent assembled later out of genuine parts is caught | `anchored_after_consent` — `packages/consent` (40 tests) |
+| A verification record cannot carry personal data | The validator refuses anything but predicate names: `age:over_18` is accepted, `age:1990-04-02` and `name:…` throw — `packages/consent/src/record.ts` |
+| A broken explorer is reported as unreachable, never as a missing anchor | `readTransaction` throws on a malformed answer and returns null only for "no such transaction" |
+| Coin's anchor format matches the convention already on Concordium mainnet | A real 2021 `label:sha256` CBOR anchor is decoded by Coin's own reader, in the test suite |
 | The owner app loads no chain code until you connect a wallet | Vite build output: main bundle 257.87 kB / 81.05 kB gzipped, `runtime` chunk 1,114.05 kB loaded on connect only |
 | Hashing stays out of the browser | `@coin/owner/browser` and `@coin/authority/browser` exclude `node:crypto` and Cedar's WASM — see their entry points |
 
@@ -52,7 +58,7 @@ Last verified: **4 Dec 2026**, 526 TypeScript tests across 15 projects.
 |---|---|
 | The contract is deployed and you can read it on the explorer | No testnet deploy yet. Needs the five funded accounts in `05-errands.md`. |
 | A real payment settled on Concordium testnet, under a real relationship, and here is the hash | Nothing has moved on chain. **First priority.** |
-| A verified human consented to this relationship, and the consent is anchored on chain | Finding #6: the anchor currently proves nothing. Setup does not run Verify & Access. |
+| A verified human consented to **this** relationship, and here is the anchor | The whole check is built and runs against the real chain — what is missing is one Coin anchor on it. That needs the Verifier Service, a Reown project id and a funded account: errand 8. Finding #6 is otherwise closed. |
 | Coin's **own** agent is registered, and the check is binding in the demo | The client is live and wired, but no agent has been registered for Coin yet. Registering is free and takes minutes — `05-errands.md`. Until then the dev shop names no token id and says so on boot. |
 | The agent is identified by a `did:ccd` | Concordium's marketing promises one; the normative pages define CAIP-19 and CAIP-10 instead, and there is no resolution method to point at. Coin writes the CAIP-19 name. See finding #25. |
 | The watcher revokes a relationship when the registry revokes its agent | The refusal exists; the event subscription does not. |
@@ -71,6 +77,8 @@ these is somewhere a similar project might overclaim.
 | A receipt is authority | Authority is the relationship, on chain. A receipt is evidence — a shop bound to a story it cannot later change. |
 | Reputation tells you an agent is trustworthy | It says an agent has been trusted before, by whom, for how much, over how long — and names every way the evidence is thin. There is no score. |
 | The consent wording is on chain | Per Concordium's own answer, the wording is defined by the use case and is *not* visible on chain. Coin anchors a hash, and says so. |
+| A consent anchor proves a human is honest | It proves a verified person was shown these words and agreed to them, at a time the chain witnesses. It cannot prove they meant it, and nothing can. |
+| Coin has run a production Verify & Access flow | It implements the provider side of the pattern and verifies the on-chain half against the real chain. The zero-knowledge session itself needs Concordium onboarding — errand 8. |
 | AP2 mandates carry a spending limit | They do not. AP2's `IntentMandate` has no amount field at all — finding #19. Coin suggests a cap from a cart total and never silently applies one. |
 | The dev-mode shop demonstrates authority | It demonstrates the policy, the terms hash and the refusals. The relationship is a variable, and the server says so on every boot. |
 | A receipt proves anything after the shop rotates its key | A `did:web` document attests to the present. Upstream says so too; Coin does not fix it. |
