@@ -1,3 +1,11 @@
+export {
+  ACCEPT_MESSAGES,
+  checkAccept,
+  type AcceptConfig,
+  type AcceptDecision,
+  type AcceptRefusal,
+  type AcceptRequest,
+} from "./accept.js";
 export { COIN_EXTENSION_KEY, createCoinExtension, type CoinExtensionConfig } from "./extension.js";
 export {
   MAX_TOKEN_SECONDS,

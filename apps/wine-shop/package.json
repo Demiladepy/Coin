@@ -11,15 +11,16 @@
   },
   "dependencies": {
     "@coin/authority": "workspace:*",
+    "@coin/consent": "workspace:*",
     "@coin/policy": "workspace:*",
+    "@coin/receipts": "workspace:*",
     "@coin/registry": "workspace:*",
+    "@coin/reputation": "workspace:*",
     "@coin/shop": "workspace:*",
+    "@x402/concordium": "2.32.0",
     "@x402/core": "2.32.0",
     "@x402/express": "2.32.0",
-    "express": "^5.1.0",
-    "@x402/concordium": "2.32.0",
-    "@coin/receipts": "workspace:*",
-    "@coin/reputation": "workspace:*"
+    "express": "^5.1.0"
   },
   "devDependencies": {
     "@types/express": "^5",

@@ -63,6 +63,7 @@ function status(overrides: Partial<RelationshipStatus> = {}): RelationshipStatus
     facilitator: null,
     shopDomainHash: domainHash(DOMAIN),
     policyHash: policyHash(terms()),
+    consentAnchor: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
     tokenId: "EURR",
     decimals: 2,
     cap: CAP,

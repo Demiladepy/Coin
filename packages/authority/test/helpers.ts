@@ -48,6 +48,7 @@ export function status(overrides: Partial<RelationshipStatus> = {}): Relationshi
     facilitator: SPONSOR,
     shopDomainHash: domainHash(DOMAIN),
     policyHash: policyHash(terms()),
+    consentAnchor: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
     tokenId: "EURR",
     decimals: 2,
     cap: CAP,

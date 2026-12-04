@@ -287,6 +287,14 @@ pub struct StatusResponse {
     pub facilitator: Option<AccountAddress>,
     pub shop_domain_hash: HashSha2256,
     pub policy_hash: HashSha2256,
+    /// SHA-256 of the owner's consent document.
+    ///
+    /// Here as well as in `CreatedEvent` because the consent is a permanent
+    /// property of the relationship, not an event in its history. A shop that
+    /// only ever reads `resolve` could otherwise never check the consent it was
+    /// handed, and an auditor arriving after the creation event has scrolled
+    /// out of a log would have nothing to compare against.
+    pub consent_anchor: HashSha2256,
     pub token_id: String,
     pub decimals: u8,
     pub cap: Amount128,
@@ -1085,6 +1093,7 @@ fn build_status(
         facilitator: r.facilitator,
         shop_domain_hash: r.shop_domain_hash,
         policy_hash: r.terms.policy_hash,
+        consent_anchor: r.consent_anchor,
         token_id: r.terms.token_id.clone(),
         decimals: r.terms.decimals,
         cap: r.terms.cap,

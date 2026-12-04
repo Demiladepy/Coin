@@ -33,6 +33,14 @@ export interface RelationshipStatus {
   readonly shopDomainHash: string;
   /** Lower-case hex. */
   readonly policyHash: string;
+  /**
+   * SHA-256 of the owner's consent document, lower-case hex.
+   *
+   * Read from the contract rather than from the creation event, so a shop can
+   * check the consent it was handed at any point in the relationship's life
+   * and not only in the minutes after it was created.
+   */
+  readonly consentAnchor: string;
   /** Registered PLT symbol or `"CCD"`. */
   readonly tokenId: string;
   readonly decimals: number;

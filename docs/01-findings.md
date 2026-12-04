@@ -826,6 +826,50 @@ Comparing the declared length against the bytes actually present is the only
 reliable discriminator, and it is why `readAnchorText` tries CBOR and falls
 back rather than choosing up front. It cost a failing test to notice.
 
+## 27. The shop had no cheap way to say no, and the contract was hiding the evidence
+
+Two things found by building the accept gate, one of them a contract change.
+
+**There was no accept-time check at all.** Every authority question Coin asked
+was asked on a payment — which is the right place for the ones that can change
+between payments, and the wrong place for the ones that cannot. A shop's last
+cheap no is the moment before it accepts: after that it is a counterparty,
+the agent can spend, the owner expects goods, and every remaining objection
+has to be made in front of a customer.
+
+The ones that belong at accept are the ones whose answers do not change:
+do these terms hash to what the chain committed to, is this shop the shop
+named, can it take this asset, was there a human, is the agent who the
+relationship says it is. Asking the consent question on every payment would
+be a network round trip per purchase to re-learn that a finalised transaction
+is still finalised.
+
+`checkAccept` is that gate: fourteen refusals, local checks before network
+ones, consent before registry, stopping at the first failure. A shop that is
+told its terms do not match the chain does not also need to hear what the
+Cedar policy thinks.
+
+**`StatusResponse` omitted `consent_anchor`.** The anchor was in
+`CreatedEvent` and nowhere else, which meant a shop could only check a consent
+document in the minutes after creation, while the event was still at hand. An
+auditor arriving later, or a shop re-checking after a dispute, had nothing to
+compare against — the consent would have been permanently unverifiable despite
+being permanently committed.
+
+The consent is a property of the relationship, not an event in its history, so
+it now sits in the status response alongside `policy_hash`. Nothing is
+deployed yet, so this cost one field, one line, a schema regeneration and a
+rebuild. Found a week later with a contract on mainnet, it would have cost a
+migration.
+
+**A smaller one, worth writing down because it reads as a bug.** The dev
+shop's `/dev/accept-check` refuses under the strict configuration. That is the
+correct answer: dev mode has run no identity proof and registered no agent, so
+a gate that accepted it would be a gate that accepts anything. The lax
+configuration accepts, and the difference between the two is exactly the two
+errands. The route returns both verdicts side by side so nobody has to take
+that on trust.
+
 ## Schedule risks
 
 ### S1. Batch 5 cannot all happen. Decide now which parts die.

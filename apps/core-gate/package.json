@@ -12,14 +12,15 @@
   },
   "dependencies": {
     "@coin/authority": "workspace:*",
+    "@coin/consent": "workspace:*",
     "@coin/contract-client": "workspace:*",
+    "@coin/owner": "workspace:*",
     "@coin/policy": "workspace:*",
     "@coin/registry": "workspace:*",
     "@coin/shop": "workspace:*",
-    "@concordium/web-sdk": "12.1.0",
     "@coin/wine-shop": "workspace:*",
-    "@x402/core": "2.32.0",
+    "@concordium/web-sdk": "12.1.0",
     "@x402/concordium": "2.32.0",
-    "@coin/owner": "workspace:*"
+    "@x402/core": "2.32.0"
   }
 }

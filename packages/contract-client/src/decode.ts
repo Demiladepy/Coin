@@ -37,6 +37,7 @@ export function decodeStatusResponse(value: unknown): RelationshipStatus {
     facilitator: asOptionalAccount(o["facilitator"], "facilitator"),
     shopDomainHash: asHex32(o["shop_domain_hash"], "shop_domain_hash"),
     policyHash: asHex32(o["policy_hash"], "policy_hash"),
+    consentAnchor: asHex32(o["consent_anchor"], "consent_anchor"),
     tokenId: asString(o["token_id"], "token_id"),
     decimals: asSmallNumber(o["decimals"], "decimals"),
     cap: asBigInt(o["cap"], "cap"),

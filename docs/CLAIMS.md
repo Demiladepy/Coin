@@ -14,7 +14,7 @@ pnpm install; pnpm -r build; pnpm -r test
 cd contracts/coin-relationships; cargo test --test tests
 ```
 
-Last verified: **4 Dec 2026**, 566 TypeScript tests across 16 projects.
+Last verified: **4 Dec 2026**, 594 TypeScript tests across 16 projects.
 
 ---
 
@@ -38,11 +38,16 @@ Last verified: **4 Dec 2026**, 566 TypeScript tests across 16 projects.
 | A shop's signing key is authorized by its own domain, not merely valid | `did:web` resolved from the shop's served `/.well-known/did.json`; the document's `id`, its `assertionMethod` list and the key-id digest are all checked — `packages/receipts/src/did.ts`, `apps/wine-shop/test/app.test.ts` |
 | Changing one digit of a receipt's amount makes it stop verifying | `scripts/check-receipt.mjs` asserts this, and fails if it ever verifies |
 | The whole workspace typechecks under `strict` + `exactOptionalPropertyTypes` | `pnpm -r typecheck` → no errors |
-| 566 TypeScript tests across 16 projects, plus 29 contract tests | `pnpm -r test`; `cargo test --test tests` |
+| 594 TypeScript tests across 16 projects, plus 29 contract tests | `pnpm -r test`; `cargo test --test tests` |
 | The shop reads the live CIS-8004 Agent Registry on Concordium | `node scripts/check-registry.mjs` — reads a real agent off mainnet through Concordium's hosted service, prints its status, owner, payment wallet and Agent Card anchor |
 | Registration alone does not satisfy Coin's check | Same script: an impostor whose registry entry is perfectly valid is refused `wrong_owner`, because the token id is named in the signed terms rather than discovered from the payment — finding #24 |
 | The registry binding is inside the on-chain policy hash | `agentRegistry.tokenId` is a member of `CoinTerms`, which `policyHash` hashes — `packages/policy/src/terms.ts`, and `packages/policy/test/terms.test.ts` |
 | A registry that cannot be reached refuses rather than allows | `packages/registry` (47 tests) — `unreachable` is a distinct value from `absent` and is never cached |
+| A shop refuses a relationship before accepting it, not after | `checkAccept` in `packages/shop` (28 tests) — the gate runs in the end-to-end rehearsal before the shop signs |
+| The terms a shop is handed must hash to the ones the chain committed to | `terms_mismatch`, checked before any field is read out of them |
+| A consent document that does not hash to the chain's anchor is refused however lax the shop | `consent_consent_mismatch` — not a matter of policy; the document is simply not the one the owner signed |
+| The gate makes no network call for a relationship addressed to another shop | Asserted with a counting reader: local checks first, chain reads last |
+| The consent anchor is readable from the contract at any time, not only from the creation event | `StatusResponse.consent_anchor` — contract change, 29 Rust tests, schema regenerated |
 | A consent anchor can be walked back to an identity event, by a stranger | `node scripts/check-consent.mjs` — reads the real chain through the public explorer API, no node, no account, no keys |
 | The consent check refuses a real, finalised, correctly shaped anchor that is not this consent's | Same script, against a genuine 2021 mainnet `REGISTER_DATA`: `anchor_wrong_sender` |
 | A consent assembled later out of genuine parts is caught | `anchored_after_consent` — `packages/consent` (40 tests) |

@@ -1,9 +1,12 @@
 import type { CoinAuthorityDeps, RelationshipStatus, SpendRecord } from "@coin/authority";
+import type { ConsentDocument } from "@coin/consent";
+import { hashConsent } from "@coin/consent";
 import type { CoinTerms } from "@coin/policy";
 import { WINE_SHOP_POLICY, domainHash, policyHash } from "@coin/policy";
 import type { AgentRegistry } from "@coin/registry";
 import { HostedAgentRegistry, agentActiveCheck, registryNetworkOf } from "@coin/registry";
-import { DecisionLog, issueActionToken } from "@coin/shop";
+import { CcdScanReader } from "@coin/consent";
+import { DecisionLog, checkAccept, issueActionToken } from "@coin/shop";
 import { InMemoryStore, ReceiptBook, generateReceiptKey, signerFromPem } from "@coin/receipts";
 import { createApp } from "./app.js";
 import type { ShopIdentity } from "./catalogue.js";
@@ -69,6 +72,28 @@ export function devTerms(): CoinTerms {
   };
 }
 
+/**
+ * The consent the dev owner gave.
+ *
+ * No `verification` member, and that absence is the honest part: dev mode has
+ * never run an identity proof, so a consent claiming one would be a lie the
+ * accept gate would then cheerfully verify against a hash of the same lie. A
+ * consent with no proof hashes differently from one with it, so the shop can
+ * tell which kind it was handed — see docs/01-findings.md #6.
+ */
+export function devConsent(): ConsentDocument {
+  const terms = devTerms();
+  return {
+    version: 1,
+    statement: terms.statement,
+    owner: OWNER_ACCOUNT,
+    agent: AGENT_ACCOUNT,
+    shop: SHOP_ACCOUNT,
+    policyHash: policyHash(terms),
+    agreedAt: "2026-12-01T12:00:00.000Z",
+  };
+}
+
 export function devStatus(now: Date = new Date()): RelationshipStatus {
   const terms = devTerms();
   return {
@@ -83,6 +108,7 @@ export function devStatus(now: Date = new Date()): RelationshipStatus {
     facilitator: null,
     shopDomainHash: domainHash(DOMAIN),
     policyHash: policyHash(terms),
+    consentAnchor: hashConsent(devConsent()),
     tokenId: "EURR",
     decimals: 2,
     cap: 6_000n,
@@ -193,6 +219,47 @@ export function main(): void {
     // they would never be reached — which is exactly what happened to
     // `/dev/revoke` until the seam existed.
     extraRoutes: (dev) => {
+      /**
+       * Run the accept gate against this shop's relationship and show every
+       * verdict, strict and lax.
+       *
+       * The gate is the shop's last cheap no — after accepting it is a
+       * counterparty, and every later objection is made in front of a
+       * customer. Exposing it as a route is not how a shop would use it; it is
+       * how a reader checks that it does what this project says it does.
+       *
+       * Strict insists on a verified consent and a registered agent, and dev
+       * mode has neither, so it refuses. That refusal is the honest answer and
+       * not a bug: see docs/01-findings.md #6 and errand 8.
+       */
+      dev.get("/dev/accept-check", async (req, res) => {
+        const status = { ...devStatus(), state: "Pending" as const, live: false, reason: "AwaitingShop" as const };
+        const base = {
+          shop: SHOP_ACCOUNT,
+          domain: DOMAIN,
+          asset: "EURR",
+          assetDecimals: 2,
+          network: NETWORK,
+          chain: new CcdScanReader({ network: "testnet" }),
+        };
+        const ask = (strict: boolean) =>
+          checkAccept(
+            { status, terms: devTerms(), consent: devConsent() },
+            { ...base, requireVerifiedConsent: strict, requireRegisteredAgent: strict },
+          );
+        const [strict, lax] = await Promise.all([ask(true), ask(false)]);
+        res.json({
+          consentAnchor: status.consentAnchor,
+          policyHash: status.policyHash,
+          strict,
+          lax,
+          note:
+            String(req.query["note"] ?? "") === "off"
+              ? undefined
+              : "strict refuses because dev mode has run no identity proof and registered no agent. Both are errands, not code.",
+        });
+      });
+
       // Lets the demo show a live refusal without a wallet.
       dev.post("/dev/revoke", (_req, res) => {
         world.revoke();

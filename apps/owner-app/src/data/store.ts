@@ -67,6 +67,7 @@ function build(seed: Seed): Relationship {
       facilitator: null,
       shopDomainHash: "b".repeat(64),
       policyHash: "7f3a9c1e5d84b20f6a1c93e7d5802bb4ac16e9f380d7512c6b4ea9d03f815c2e",
+      consentAnchor: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
       tokenId: seed.tokenId,
       decimals: seed.decimals,
       cap: seed.cap,

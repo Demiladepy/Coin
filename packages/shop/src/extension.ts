@@ -376,6 +376,7 @@ export function createCoinExtension(config: CoinExtensionConfig): ResourceServer
         periodEnd: result.status.periodEnd.toISOString(),
         leaseExpiry: result.status.leaseExpiry.toISOString(),
         policyHash: result.status.policyHash,
+        consentAnchor: result.status.consentAnchor,
         ...(token === undefined ? {} : { actionToken: token }),
         ...(receipt === null ? {} : { receipt }),
       };

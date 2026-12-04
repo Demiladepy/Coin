@@ -5,7 +5,9 @@ import type { CoinTerms } from "@coin/policy";
 import { WINE_SHOP_POLICY, domainHash, policyHash } from "@coin/policy";
 import type { AgentRegistry } from "@coin/registry";
 import { PinnedAgentRegistry, agentActiveCheck, registryNetworkOf } from "@coin/registry";
-import { checkCoinAction, issueActionToken } from "@coin/shop";
+import type { ConsentDocument } from "@coin/consent";
+import { hashConsent } from "@coin/consent";
+import { checkAccept, checkCoinAction, issueActionToken } from "@coin/shop";
 import { type Item, findItem } from "@coin/wine-shop";
 import type {
   ActionOutcome,
@@ -115,6 +117,35 @@ export class RehearsalWorld implements GateWorld {
   async acceptAsShop(id: bigint): Promise<ChainAction> {
     const row = this.require(id);
     if (row.state !== "Pending") throw new Error(`relationship ${id} is ${row.state}, not Pending`);
+
+    // The shop's last cheap no. After this line it is a counterparty, and
+    // every remaining objection has to be made in front of a customer.
+    const decision = await checkAccept(
+      {
+        status: this.toStatus(row),
+        terms: row.terms,
+        consent: consentFor(row.terms),
+        now: this.clock,
+      },
+      {
+        shop: SHOP,
+        domain: DOMAIN,
+        asset: TOKEN,
+        assetDecimals: DECIMALS,
+        network: NETWORK,
+        // The rehearsal has run no identity proof and registered no agent, so
+        // insisting on either would refuse the relationship the rehearsal
+        // exists to exercise. What the gate still enforces here is everything
+        // that does not need the network: the terms hashing to the chain's
+        // commitment, the domain, the asset, the limit and the window.
+        requireVerifiedConsent: false,
+        requireRegisteredAgent: false,
+      },
+    );
+    if (!decision.accept) {
+      throw new Error(`the shop refused to accept relationship ${id}: ${decision.message}`);
+    }
+
     row.state = "Active";
     row.periodStart = this.clock;
     row.spent = 0n;
@@ -266,6 +297,7 @@ export class RehearsalWorld implements GateWorld {
       facilitator: SPONSOR,
       shopDomainHash: domainHash(DOMAIN),
       policyHash: policyHash(row.terms),
+      consentAnchor: hashConsent(consentFor(row.terms)),
       tokenId: TOKEN,
       decimals: DECIMALS,
       cap,
@@ -339,4 +371,24 @@ export class RehearsalWorld implements GateWorld {
     }
     return out;
   }
+}
+
+/**
+ * The consent the rehearsal owner gave.
+ *
+ * Carries no `verification`, because the rehearsal has never run an identity
+ * proof. The accept gate can therefore refuse it for exactly that, which is
+ * the behaviour worth rehearsing — a consent that claimed a proof it never had
+ * would pass a check made of the same claim.
+ */
+function consentFor(terms: CoinTerms): ConsentDocument {
+  return {
+    version: 1,
+    statement: terms.statement,
+    owner: terms.owner,
+    agent: terms.agent,
+    shop: terms.shop.account,
+    policyHash: policyHash(terms),
+    agreedAt: "2026-12-02T12:00:00.000Z",
+  };
 }

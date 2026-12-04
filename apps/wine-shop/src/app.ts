@@ -350,6 +350,7 @@ export function createApp(config: WineShopConfig): Express {
       periodEnd: status.periodEnd.toISOString(),
       leaseExpiry: status.leaseExpiry.toISOString(),
       policyHash: status.policyHash,
+      consentAnchor: status.consentAnchor,
     });
   });
 

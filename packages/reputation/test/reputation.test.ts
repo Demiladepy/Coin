@@ -98,6 +98,7 @@ function status(overrides: Partial<RelationshipStatus> = {}): RelationshipStatus
     facilitator: null,
     shopDomainHash: "a".repeat(64),
     policyHash: "b".repeat(64),
+    consentAnchor: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
     tokenId: "CCD",
     decimals: 6,
     cap: 60_000_000n,

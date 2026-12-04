@@ -7,6 +7,7 @@ const SHOP = "4FmiTW2L4RvCsSVTjFAavYvrgnPLGNj43eiwPYmbhNqtAcMbWW";
 const SPONSOR = "3JzqJH2FqYk9J8HjX3rJ6cH2xw6sQJ5dXfLw2v7Uo5W8x9Qk2s";
 const HASH_A = "a".repeat(64);
 const HASH_B = "b".repeat(64);
+const HASH_C = "c".repeat(64);
 
 /** The shape the contract's schema renders, with wide integers as strings. */
 function raw(overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -22,6 +23,7 @@ function raw(overrides: Record<string, unknown> = {}): Record<string, unknown> {
     facilitator: { Some: [SPONSOR] },
     shop_domain_hash: HASH_A,
     policy_hash: HASH_B,
+    consent_anchor: HASH_C,
     token_id: "EURR",
     decimals: 2,
     cap: "6000",
@@ -125,6 +127,11 @@ describe("refusing what it cannot read with certainty", () => {
   it("throws on a hash that is not 32 bytes of hex", () => {
     expect(() => decodeStatusResponse(raw({ policy_hash: "abc" }))).toThrow(DecodeError);
     expect(() => decodeStatusResponse(raw({ policy_hash: "z".repeat(64) }))).toThrow(DecodeError);
+    // The consent anchor is held to the same standard. A status that decoded
+    // a malformed one would hand the accept gate a value to compare against,
+    // and comparing against nonsense is how a check becomes decorative.
+    expect(() => decodeStatusResponse(raw({ consent_anchor: "abc" }))).toThrow(DecodeError);
+    expect(() => decodeStatusResponse(raw({ consent_anchor: undefined }))).toThrow(DecodeError);
   });
 
   it("throws on something that is not an account address", () => {

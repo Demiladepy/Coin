@@ -49,6 +49,7 @@ export function devWorld(options: { ids?: readonly bigint[]; leaseSeconds?: numb
       facilitator: null,
       shopDomainHash: "a".repeat(64),
       policyHash: "b".repeat(64),
+      consentAnchor: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
       tokenId: "CCD",
       decimals: 6,
       cap: 60_000_000n,

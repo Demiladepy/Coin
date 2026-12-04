@@ -32,6 +32,9 @@ importers:
       '@coin/authority':
         specifier: workspace:*
         version: link:../../packages/authority
+      '@coin/consent':
+        specifier: workspace:*
+        version: link:../../packages/consent
       '@coin/contract-client':
         specifier: workspace:*
         version: link:../../packages/contract-client
@@ -117,6 +120,9 @@ importers:
       '@coin/authority':
         specifier: workspace:*
         version: link:../../packages/authority
+      '@coin/consent':
+        specifier: workspace:*
+        version: link:../../packages/consent
       '@coin/policy':
         specifier: workspace:*
         version: link:../../packages/policy
@@ -237,12 +243,18 @@ importers:
       '@coin/authority':
         specifier: workspace:*
         version: link:../authority
+      '@coin/consent':
+        specifier: workspace:*
+        version: link:../consent
       '@coin/policy':
         specifier: workspace:*
         version: link:../policy
       '@coin/receipts':
         specifier: workspace:*
         version: link:../receipts
+      '@coin/registry':
+        specifier: workspace:*
+        version: link:../registry
       '@x402/core':
         specifier: 2.32.0
         version: 2.32.0

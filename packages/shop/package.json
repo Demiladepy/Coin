@@ -20,9 +20,11 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@x402/core": "2.32.0",
     "@coin/authority": "workspace:*",
+    "@coin/consent": "workspace:*",
     "@coin/policy": "workspace:*",
-    "@coin/receipts": "workspace:*"
+    "@coin/receipts": "workspace:*",
+    "@coin/registry": "workspace:*",
+    "@x402/core": "2.32.0"
   }
 }

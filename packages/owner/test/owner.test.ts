@@ -209,6 +209,7 @@ function status(overrides: Partial<RelationshipStatus> = {}): RelationshipStatus
     facilitator: null,
     shopDomainHash: domainHash("vinoteca.example"),
     policyHash: "b".repeat(64),
+    consentAnchor: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
     tokenId: "EURR",
     decimals: 2,
     cap: 6_000n,
