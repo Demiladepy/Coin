@@ -5,6 +5,7 @@ import type { ChainConfig } from "../chain/config.js";
 import { explorerInstance, explorerTransaction } from "../chain/config.js";
 import type { ChainSource } from "../chain/source.js";
 import { type WalletState, isRejection, readError } from "../chain/wallet-state.js";
+import { domainFor, loadDomainNames } from "../chain/domains.js";
 import type { Pending, Relationship } from "./store.js";
 
 /**
@@ -107,6 +108,7 @@ export function useChainStore(config: ChainConfig): ChainStore {
     async (owner: string) => {
       setLoading(true);
       try {
+        await loadDomainNames();
         const next = await (await getSource()).load(owner);
         setStatuses(next);
         setError(null);
@@ -264,8 +266,10 @@ function toRelationship(status: RelationshipStatus, now: Date): Relationship {
       ? { ...status, live: false, reason: "LeaseExpired", now }
       : { ...status, now },
     leaseSeconds: leaseLength(status),
-    shopDomain: shortHash(status.shopDomainHash),
-    shopName: shortHash(status.shopDomainHash),
+    // A known domain is shown by name; an unknown one stays a hash, because a
+    // made-up label would be worse than an honest hash. See chain/domains.ts.
+    shopDomain: domainFor(status.shopDomainHash) ?? shortHash(status.shopDomainHash),
+    shopName: domainFor(status.shopDomainHash) ?? shortHash(status.shopDomainHash),
     agentName: "your agent",
     categories: [],
   };
