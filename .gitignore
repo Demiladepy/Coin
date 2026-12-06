@@ -16,3 +16,7 @@ coin-keys/
 
 # Stale day-one scaffold the app copied in when this session moved folders.
 /coin/
+
+# Assembled by scripts/build-site.mjs for deployment.
+/public/
+.vercel/

@@ -188,7 +188,14 @@ export function devWorld(options: { readonly registry?: AgentRegistry } = {}) {
   };
 }
 
-export function main(): void {
+/**
+ * The dev shop as an Express app, without binding a port.
+ *
+ * Split out of `main` so the same app can be served by a long-running process
+ * locally and by a serverless function in a deployment. Nothing about the
+ * shop changes between the two; only who calls `listen`.
+ */
+export function createDevApp() {
   const shop: ShopIdentity = {
     account: SHOP_ACCOUNT,
     domain: DOMAIN,
@@ -309,6 +316,11 @@ export function main(): void {
     },
   });
 
+  return app;
+}
+
+export function main(): void {
+  const app = createDevApp();
   const token = issueActionToken(SECRET, {
     relationshipId: 7n,
     agent: AGENT_ACCOUNT,
