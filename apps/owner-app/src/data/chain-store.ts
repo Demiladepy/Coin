@@ -28,6 +28,15 @@ export interface ChainStore {
   readonly wallet: WalletState;
   readonly pending: Pending;
   readonly loading: boolean;
+  /**
+   * Reading real chain data for a configured owner, with no wallet connected.
+   *
+   * Everything on screen is true. Nothing on screen can be acted on until a
+   * wallet signs, and the app says so rather than offering buttons that fail.
+   */
+  readonly readOnly: boolean;
+  /** The account whose relationships are on screen, read-only or not. */
+  readonly viewing: string | null;
   /** A transport failure. Never "no relationships" — those are different. */
   readonly error: string | null;
   connect(): void;
@@ -89,6 +98,10 @@ export function useChainStore(config: ChainConfig): ChainStore {
   }, []);
 
   const account = wallet.kind === "connected" ? wallet.account : null;
+  // Who we are *reading*. Signing still requires `account`; this is only the
+  // address whose relationships are on screen.
+  const viewing = account ?? config.viewOwner ?? null;
+  const readOnly = account === null && viewing !== null;
 
   const load = useCallback(
     async (owner: string) => {
@@ -110,11 +123,11 @@ export function useChainStore(config: ChainConfig): ChainStore {
   );
 
   useEffect(() => {
-    if (account === null) return;
-    void load(account);
-    const timer = window.setInterval(() => void load(account), POLL_MS);
+    if (viewing === null) return;
+    void load(viewing);
+    const timer = window.setInterval(() => void load(viewing), POLL_MS);
     return () => window.clearInterval(timer);
-  }, [account, load]);
+  }, [viewing, load]);
 
   const connect = useCallback(() => {
     void (async () => {
@@ -191,8 +204,8 @@ export function useChainStore(config: ChainConfig): ChainStore {
   );
 
   const refresh = useCallback(() => {
-    if (account !== null) void load(account);
-  }, [account, load]);
+    if (viewing !== null) void load(viewing);
+  }, [viewing, load]);
 
   const relationships = useMemo(
     () => statuses.map((status) => toRelationship(status, now)),
@@ -205,6 +218,8 @@ export function useChainStore(config: ChainConfig): ChainStore {
     wallet,
     pending,
     loading,
+    readOnly,
+    viewing,
     error,
     connect,
     revoke,

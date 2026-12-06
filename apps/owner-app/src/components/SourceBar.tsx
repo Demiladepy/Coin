@@ -29,6 +29,37 @@ export function SourceBar({ store }: { readonly store: Store }) {
   const advice = walletAdvice(store.wallet);
   const connected = store.wallet.kind === "connected";
 
+  // Reading the chain with no wallet. Everything on screen is true and none of
+  // it can be acted on, so the bar says both halves rather than looking broken.
+  if (store.readOnly) {
+    const who = store.viewing;
+    return (
+      <div className="srcbar srcbar--chain">
+        <span className="srcbar__dot" />
+        <span className="srcbar__text">
+          <strong>Live on Concordium testnet.</strong>{" "}
+          {instance === null ? null : (
+            <a href={instance} target="_blank" rel="noreferrer noopener">
+              read the contract yourself
+            </a>
+          )}{" "}
+          · read-only, connect a wallet to revoke or renew
+          {store.error === null ? null : <span className="srcbar__err"> · {store.error}</span>}
+        </span>
+        {who === null ? null : (
+          <span className="srcbar__acct mono">
+            {who.slice(0, 6)}…{who.slice(-4)}
+          </span>
+        )}
+        {store.wallet.kind === "absent" ? null : (
+          <button type="button" className="srcbar__btn" onClick={store.connect}>
+            Connect wallet
+          </button>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className={`srcbar srcbar--${connected ? "chain" : "waiting"}`}>
       <span className="srcbar__dot" />

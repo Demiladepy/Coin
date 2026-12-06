@@ -61,7 +61,7 @@ export class ChainSource {
 
   /** `status(id)`. `null` when the contract rejects — no such relationship. */
   async status(id: bigint): Promise<RelationshipStatus | null> {
-    const json = await this.invoke("status", { id: id.toString() });
+    const json = await this.invoke("status", { id: Number(id) });
     return json === null ? null : decodeStatusResponse(json);
   }
 
@@ -86,7 +86,11 @@ export class ChainSource {
    */
   async viewIds(from = 0n, limit = MAX_IDS): Promise<readonly bigint[]> {
     const json = await this.invoke("view_ids", {
-      from: from.toString(),
+      // The schema wants a JSON *number* for a u64, not a decimal string.
+      // A string parses as valid JSON and then fails inside the serializer
+      // with a message that reaches the screen, so this is checked by a test
+      // rather than left to the next person to rediscover in a browser.
+      from: Number(from),
       limit: Math.min(limit, MAX_IDS),
     });
     if (!Array.isArray(json)) return [];
@@ -131,7 +135,7 @@ export class ChainSource {
    * dialog closed.
    */
   async revoke(wallet: WalletApi, account: string, id: bigint): Promise<string> {
-    return this.update(wallet, account, "revoke", { id: id.toString() });
+    return this.update(wallet, account, "revoke", { id: Number(id) });
   }
 
   /** Push the lease back out. It replaces the lease, measured from now. */
@@ -142,8 +146,8 @@ export class ChainSource {
     leaseSeconds: number,
   ): Promise<string> {
     return this.update(wallet, account, "renew", {
-      id: id.toString(),
-      lease_seconds: String(leaseSeconds),
+      id: Number(id),
+      lease_seconds: leaseSeconds,
     });
   }
 
@@ -220,7 +224,11 @@ export class ChainSource {
     wallet: WalletApi,
     account: string,
     entrypoint: string,
-    params: Record<string, string>,
+    // Not Record<string, string>: the module schema distinguishes a JSON
+    // number from a JSON string, and every u64 in this contract is a number.
+    // Typing these as strings is what let `id: id.toString()` compile and then
+    // fail inside the serializer at signing time.
+    params: Record<string, string | number>,
   ): Promise<string> {
     return wallet.sendTransaction(
       account,

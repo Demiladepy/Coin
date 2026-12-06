@@ -26,6 +26,10 @@ export interface Store {
   readonly wallet: WalletState;
   readonly pending: Pending;
   readonly loading: boolean;
+  /** Real chain data, no wallet connected, nothing here can be acted on yet. */
+  readonly readOnly: boolean;
+  /** Whose relationships are on screen. */
+  readonly viewing: string | null;
   /** A transport failure. Never "no relationships" — those are not the same. */
   readonly error: string | null;
   connect(): void;
@@ -70,6 +74,7 @@ export function useStore(): Store {
               grpcPort: 20000,
               network: "testnet" as const,
               explorer: "https://ccdexplorer.io/testnet",
+              viewOwner: null,
             },
       [config],
     ),
@@ -85,6 +90,8 @@ export function useStore(): Store {
         wallet: chain.wallet,
         pending: chain.pending,
         loading: chain.loading,
+        readOnly: chain.readOnly,
+        viewing: chain.viewing,
         error: chain.error,
         connect: chain.connect,
         revoke: chain.revoke,
@@ -103,6 +110,8 @@ export function useStore(): Store {
       wallet: { kind: "unknown" },
       pending: { kind: "idle" },
       loading: false,
+      readOnly: false,
+      viewing: null,
       error: null,
       connect: () => {},
       revoke: demo.revoke,

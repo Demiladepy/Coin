@@ -28,6 +28,7 @@ const CHAIN = {
   grpcPort: 20000,
   network: "testnet" as const,
   explorer: "https://ccdexplorer.io/testnet",
+              viewOwner: null,
 };
 
 describe("parseContractAddress", () => {

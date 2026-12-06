@@ -28,6 +28,16 @@ export interface ChainConfig {
   readonly grpcPort: number;
   readonly network: "testnet" | "mainnet";
   readonly explorer: string;
+  /**
+   * An owner account to read without a wallet.
+   *
+   * Signing needs a wallet; reading does not. A judge opening the deployed app
+   * has no Concordium wallet and would otherwise see an empty dashboard and
+   * have no way to tell an empty contract from an un-connected one. With this
+   * set the app shows that owner's real relationships straight away, read-only,
+   * and says on screen that it is doing so.
+   */
+  readonly viewOwner: string | null;
 }
 
 export interface DemoConfig {
@@ -43,6 +53,7 @@ export interface RawEnv {
   readonly VITE_COIN_CONTRACT?: string | undefined;
   readonly VITE_CONCORDIUM_GRPC?: string | undefined;
   readonly VITE_COIN_NETWORK?: string | undefined;
+  readonly VITE_COIN_VIEW_OWNER?: string | undefined;
 }
 
 /**
@@ -84,6 +95,7 @@ export function readConfig(env: RawEnv): AppConfig {
     grpcPort: grpc.port,
     network,
     explorer: `https://ccdexplorer.io/${network}`,
+    viewOwner: (env.VITE_COIN_VIEW_OWNER ?? "").trim() || null,
   };
 }
 
