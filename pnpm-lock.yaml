@@ -23,6 +23,9 @@ importers:
       '@x402/extensions':
         specifier: 2.32.0
         version: 2.32.0(typescript@5.9.3)
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
       typescript:
         specifier: ^5.9
         version: 5.9.3

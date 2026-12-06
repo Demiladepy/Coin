@@ -7,6 +7,7 @@
 // base=/owner/ so its asset URLs are right under the sub-path.
 
 import { execSync } from "node:child_process";
+import { createRequire } from "node:module";
 import { cpSync, mkdirSync, rmSync, existsSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,5 +25,34 @@ execSync("pnpm exec vite build --base=/owner/", { cwd: APP, stdio: "inherit" });
 const dist = resolve(APP, "dist");
 if (!existsSync(dist)) throw new Error("owner app did not build");
 cpSync(dist, resolve(OUT, "owner"), { recursive: true });
+
+// The function, bundled into one self-contained file.
+//
+// Two reasons, both learned the hard way on the first deploy. The repository
+// root has no "type": "module", so an ESM api/index.js is parsed as CommonJS
+// and dies before it runs. And pnpm's symlinked node_modules defeats Vercel's
+// import tracing, so workspace packages go missing at runtime. Bundling
+// removes both problems: what ships is one file with no resolution left to do.
+//
+// api/_shop.mjs is the source. Vercel ignores files beginning with an
+// underscore, so only the bundle below becomes a function.
+console.log("bundling the shop function");
+execSync(
+  "pnpm exec esbuild api/_shop.mjs --bundle --platform=node --target=node22 " +
+    "--format=cjs --outfile=api/index.js --log-level=warning",
+  { cwd: REPO, stdio: "inherit" },
+);
+
+// Cedar ships its policy engine as WebAssembly and loads it by a path
+// relative to the calling module, so bundling leaves a reference to a file
+// that is not there. Copy it next to the bundle. Found by resolving the
+// package rather than hard-coding a pnpm store path, which differs per
+// install.
+const cedar = resolve(
+  dirname(createRequire(import.meta.url).resolve("@cedar-policy/cedar-wasm/nodejs/cedar_wasm.js")),
+  "cedar_wasm_bg.wasm",
+);
+cpSync(cedar, resolve(REPO, "api", "cedar_wasm_bg.wasm"));
+console.log("copied cedar_wasm_bg.wasm beside the function");
 
 console.log(`site assembled in ${OUT}`);
