@@ -175,19 +175,48 @@ $lines = Set-EnvLine -Lines $lines -Key $names.KeyFile -Value $target
 Write-Good "$($names.Account) and $($names.KeyFile) written to .env"
 
 # --- make sure we did not just arm a leak -----------------------------------
+#
+# Every check here uses a git command that prints nothing to stderr and simply
+# exits non-zero when the answer is "no". Windows PowerShell turns a native
+# command's stderr into an error record even on success, so a check that must
+# not interrupt the run must never write to stderr in the first place.
 
 Write-Step "Leak check"
+$previousPreference = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
 Push-Location $repoRoot
 try {
-    $ignored = git check-ignore .env 2>$null
-    if ($ignored) { Write-Good ".env is gitignored" } else { Write-Warn ".env is NOT gitignored. Stop and fix .gitignore before committing." }
+    # check-ignore prints the path when ignored, nothing when not. Never stderr.
+    $ignored = & git check-ignore .env
+    if ($LASTEXITCODE -eq 0 -and $ignored) {
+        Write-Good ".env is gitignored"
+    } else {
+        Write-Warn ".env is NOT gitignored. Add it to .gitignore before you commit anything."
+    }
 
-    $tracked = git ls-files --error-unmatch .env 2>$null
-    if ($tracked) { Write-Warn ".env is TRACKED by git. Run: git rm --cached .env" } else { Write-Good ".env is not tracked" }
+    # ls-files prints the path when tracked, nothing when not. Never stderr.
+    $tracked = & git ls-files -- .env
+    if ([string]::IsNullOrWhiteSpace($tracked)) {
+        Write-Good ".env is not tracked by git"
+    } else {
+        Write-Warn ".env IS TRACKED by git. Run: git rm --cached .env"
+    }
 
-    $leaked = git grep -I -l $signKey -- . 2>$null
-    if ($leaked) { Write-Warn "That key appears in tracked files: $leaked" } else { Write-Good "key value appears in no tracked file" }
-} finally { Pop-Location }
+    # grep exits 1 with no output when nothing matches. Never stderr.
+    $leaked = & git grep -I -l -- $signKey
+    if ($LASTEXITCODE -eq 0 -and $leaked) {
+        Write-Warn "That key value appears in tracked files: $leaked"
+        Write-Warn "Treat it as burned. Make a new account."
+    } else {
+        Write-Good "the key value appears in no tracked file"
+    }
+
+    # And the folder itself must be outside the tree, which we enforced above.
+    Write-Good "key file is outside the working tree"
+} finally {
+    Pop-Location
+    $ErrorActionPreference = $previousPreference
+}
 
 Write-Host ""
 Write-Host "Done. Paste me nothing. Just say '$Role saved'." -ForegroundColor Cyan
