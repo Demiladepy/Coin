@@ -45,13 +45,23 @@ execSync(
 
 // Cedar ships its policy engine as WebAssembly and loads it by a path
 // relative to the calling module, so bundling leaves a reference to a file
-// that is not there. Copy it next to the bundle. Found by resolving the
-// package rather than hard-coding a pnpm store path, which differs per
-// install.
+// that is not there, so it is copied beside the bundle.
+//
+// Finding it is the awkward part. @cedar-policy/cedar-wasm declares an
+// "exports" map that exposes neither the nodejs subpath nor package.json, so
+// require.resolve cannot reach the file at all; and a require rooted at the
+// repository fails on a clean pnpm install, because a transitive dependency
+// is not linked at the root. That is pnpm working as designed, and it is why
+// the first Vercel build failed here while a local run did not.
+//
+// So the path comes from the filesystem: pnpm always links a package's own
+// dependencies under its node_modules, which is stable across installs even
+// though the store path underneath is not.
 const cedar = resolve(
-  dirname(createRequire(import.meta.url).resolve("@cedar-policy/cedar-wasm/nodejs/cedar_wasm.js")),
-  "cedar_wasm_bg.wasm",
+  REPO,
+  "packages/policy/node_modules/@cedar-policy/cedar-wasm/nodejs/cedar_wasm_bg.wasm",
 );
+if (!existsSync(cedar)) throw new Error(`cedar wasm not found at ${cedar}`);
 cpSync(cedar, resolve(REPO, "api", "cedar_wasm_bg.wasm"));
 console.log("copied cedar_wasm_bg.wasm beside the function");
 
