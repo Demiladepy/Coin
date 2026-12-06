@@ -946,3 +946,55 @@ before a merchant-minded judge names it.
   `wasm32-unknown-unknown` and unit tests — those are stale. Pinned versions:
   `concordium-std 11.0.0`, `concordium-smart-contract-testing 5.0.0`,
   `cargo-concordium 5.0.0`, MSRV 1.85.
+
+## 28. The Agent Registry cannot route payment to the agent, from its own UI
+
+CIS-8004 separates two things on purpose: the **owner**, who is accountable,
+and the **agent wallet**, which pays. Coin's whole registry check rests on that
+separation — `wrong_wallet` is a refusal precisely because the account paying a
+shop must be the one the registry says it is.
+
+Registering Coin's own agent on testnet (token **1829**, 6 Dec 2026) showed two
+things the documentation does not.
+
+**The register flow has no wallet field.** `register` takes `agent_uri`,
+`metadata_hash`, `external_reference` and `initial_metadata`. Nothing else. A
+newly registered agent therefore has `agent_wallet == owner_account`, which is
+exactly the configuration Coin refuses. Every agent on the registry starts in
+the state the standard exists to distinguish.
+
+**The UI cannot fix it.** `agent-registry.concordium.com` is register-only:
+Choose Chain → Connect Wallet → Prove Ownership → Link Key, plus a revoke
+button. There is no control anywhere in the application that calls
+`setAgentWallet`.
+
+**And `setAgentWallet` is not an ordinary call.** Read out of the registry's own
+published schema (`agent_registry_schema.b64`, contract name `CIS-8004`):
+
+```
+setAgentWallet {
+  token_id:    TokenId
+  new_wallet:  AccountAddress
+  deadline:    Timestamp
+  signature:   [ … ]
+}
+```
+
+plus a `getAgentWalletNonce(token_id) -> u64` view. So it is a permit: the owner
+signs a message off chain, and anybody may relay it before the deadline. That
+is a good design — it lets a sponsor pay the fee to re-point an agent's wallet
+without ever holding the owner's key.
+
+But the signed-message layout is not published, and no interface calls it. The
+field that makes the owner/payer distinction meaningful is, in practice,
+unreachable for anyone who registers through the official site.
+
+**What Coin does about it.** `scripts/check-coin-agent.mjs` prints the warning
+itself rather than passing quietly:
+
+> NOTE: agentWallet is still the owner account. Until it is set to the
+> agent's own account, a three-role relationship cannot satisfy this check.
+
+The check is correct and currently unsatisfiable through the supported path.
+That is worth saying out loud rather than quietly relaxing the check to make a
+demo pass — the refusal is the product.
