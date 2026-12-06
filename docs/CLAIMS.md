@@ -14,7 +14,8 @@ pnpm install; pnpm -r build; pnpm -r test
 cd contracts/coin-relationships; cargo test --test tests
 ```
 
-Last verified: **4 Dec 2026**, 594 TypeScript tests across 16 projects.
+Last verified: **6 Dec 2026**, on Concordium testnet contract `13270,0`.
+594 TypeScript tests across 16 projects, 29 contract tests, 0 failures.
 
 ---
 
@@ -55,6 +56,13 @@ Last verified: **4 Dec 2026**, 594 TypeScript tests across 16 projects.
 | A broken explorer is reported as unreachable, never as a missing anchor | `readTransaction` throws on a malformed answer and returns null only for "no such transaction" |
 | Coin's anchor format matches the convention already on Concordium mainnet | A real 2021 `label:sha256` CBOR anchor is decoded by Coin's own reader, in the test suite |
 | Coin's own agent is registered on Concordium testnet, and the check is binding | `node scripts/check-coin-agent.mjs` — reads agent **1829** (`JyP9UavkBYpLv6tjwdVxr`, registered 6 Dec 2026) through Coin's own client, accepts the real claim and refuses three near misses: `wrong_owner`, `wrong_network`, `wrong_wallet` |
+| The contract is deployed on Concordium testnet | [`13270,0`](https://testnet.ccdscan.io/contracts?dcount=1&dentity=contract&dcontractAddressIndex=13270&dcontractAddressSubIndex=0) — deployed 6 Dec 2026 with `node scripts/deploy.mjs` |
+| A relationship was created, accepted, paid and booked on the real chain | `node scripts/live-demo.mjs` — five finalised transactions, all in [`docs/LIVE.json`](LIVE.json) |
+| The agent made a real payment | [`a6665fb9…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=a6665fb9b94647cd36b64948cc135be7155d3aa9863951889629badd08f09501) — 12.5 CCD, agent to shop, finalised |
+| The spend is bound on chain to the exact policy the shop checked | [`e9db2d8f…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=e9db2d8f9f7e688d1558046b7e4911b54ab0e6d830d6208e441b4778783f8d6f) — carries the payment hash and the policy hash |
+| A revoke is immediate and terminal, on the real chain and not only in tests | [`84266662…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=84266662b2a341c103daea0cee08db7794294cc222c24ccb45d7f205f2583115) — the rerun revokes the prior relationship before it can create a new one |
+| Anyone can read the live relationship back with no keys | `node scripts/verify-live.mjs` → `live: true`, cap 60 CCD, `spent_this_period` 12.5, `remaining` 47.5, `settled_count` 1 |
+| No `concordium-client` is needed to reproduce any of it | Both scripts drive the chain through `@concordium/web-sdk`; a judge needs node and nothing else |
 | The owner app loads no chain code until you connect a wallet | Vite build output: main bundle 257.87 kB / 81.05 kB gzipped, `runtime` chunk 1,114.05 kB loaded on connect only |
 | Hashing stays out of the browser | `@coin/owner/browser` and `@coin/authority/browser` exclude `node:crypto` and Cedar's WASM — see their entry points |
 
@@ -62,13 +70,13 @@ Last verified: **4 Dec 2026**, 594 TypeScript tests across 16 projects.
 
 | Claim we want to make | What is missing |
 |---|---|
-| The contract is deployed and you can read it on the explorer | No testnet deploy yet. Needs the five funded accounts in `05-errands.md`. |
-| A real payment settled on Concordium testnet, under a real relationship, and here is the hash | Nothing has moved on chain. **First priority.** |
 | A verified human consented to **this** relationship, and here is the anchor | The whole check is built and runs against the real chain — what is missing is one Coin anchor on it. That needs the Verifier Service, a Reown project id and a funded account: errand 8. Finding #6 is otherwise closed. |
 | The registry entry routes payment to the agent's own account | Agent 1829 is registered, but its `agentWallet` is still the owner account — the agent account does not exist yet. One `setAgentWallet` call fixes it. `check-coin-agent.mjs` prints the warning itself. |
 | The agent is identified by a `did:ccd` | Concordium's marketing promises one; the normative pages define CAIP-19 and CAIP-10 instead, and there is no resolution method to point at. Coin writes the CAIP-19 name. See finding #25. |
 | The watcher revokes a relationship when the registry revokes its agent | The refusal exists; the event subscription does not. |
-| There is a live URL a judge can open | Nothing deployed. |
+| There is a live URL a judge can open | Nothing deployed. **Now the largest remaining gap.** |
+| The owner app shows the real contract | `apps/owner-app/src/data/store.ts` is still an in-memory stand-in. The contract is live; the UI does not read it yet. |
+| The x402 gate has run against the real facilitator | Rehearsal only. `COIN_FACILITATOR_URL` is read but never exercised live. |
 | There is a believable route to mainnet | Mainnet is currently filed as a bonus rather than argued for. |
 | An unmodified x402 agent pays through the gate end to end | The gate works in rehearsal; it has never run against a real facilitator. |
 
