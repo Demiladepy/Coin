@@ -13,3 +13,6 @@ dist/
 # Key material lives outside the working tree entirely; this is belt and braces.
 coin-keys/
 *.export
+
+# Stale day-one scaffold the app copied in when this session moved folders.
+/coin/

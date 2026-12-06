@@ -1,7 +1,0 @@
-target/
-concordium-out/
-node_modules/
-.env
-.env.*
-!.env.example
-dist/
