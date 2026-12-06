@@ -1,0 +1,16 @@
+{
+  "network": "testnet",
+  "contract": "13270,0",
+  "relationshipId": 1,
+  "owner": "4keU5xbgWdA6QdTsTBAUPV48cVgFjtmJJf8ujmJb32e2K7Xk6Y",
+  "agent": "3buWsU2Sg83ouiiod9v6hhbpmnAGwUBZ7EtcMMeCHLNyJKaxwN",
+  "shop": "35P5nr88KTfAhVUatdS9SNVvxcDWibDFD4vLDAbF4rJzS9qybC",
+  "agentTokenId": "1829",
+  "policyHash": "2526aab09277d7c6398619da940e6e21e5496a1cf14304188646f25c983dd784",
+  "consentAnchor": "0f4164dd410a0b8ee781cf80afdc48ad02a863dbd2ec64a3c405211ae36c4e68",
+  "create": "9947edef0ffd05d881d90738ebe94049ab7706374bc94af7dcb462a4294557c7",
+  "accept": "384756cf2fe9a4e22b72f3ec65ef99868e28ff569009eff2d27180a114a5b49b",
+  "payment": "a6665fb9b94647cd36b64948cc135be7155d3aa9863951889629badd08f09501",
+  "recordSpend": "e9db2d8f9f7e688d1558046b7e4911b54ab0e6d830d6208e441b4778783f8d6f",
+  "at": "2026-12-06T19:51:05.880Z"
+}

@@ -14,6 +14,9 @@ importers:
       '@coin/registry':
         specifier: workspace:*
         version: link:packages/registry
+      '@concordium/web-sdk':
+        specifier: 12.1.0
+        version: 12.1.0(@protobuf-ts/runtime-rpc@2.11.1)(cbor2@1.12.0)
       '@types/node':
         specifier: ^22
         version: 22.20.7
