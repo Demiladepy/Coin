@@ -63,6 +63,11 @@ Last verified: **6 Dec 2026**, on Concordium testnet contract `13270,0`.
 | A revoke is immediate and terminal, on the real chain and not only in tests | [`84266662…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=84266662b2a341c103daea0cee08db7794294cc222c24ccb45d7f205f2583115) — the rerun revokes the prior relationship before it can create a new one |
 | Anyone can read the live relationship back with no keys | `node scripts/verify-live.mjs` → `live: true`, cap 60 CCD, `spent_this_period` 12.5, `remaining` 47.5, `settled_count` 1 |
 | No `concordium-client` is needed to reproduce any of it | Both scripts drive the chain through `@concordium/web-sdk`; a judge needs node and nothing else |
+| A verified human consented to **this** relationship, and here is the anchor | [`a46a5c83…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=a46a5c83e0fa0629537c4ea2c1467ed1f354d891e4af4bd7460ee9e02599c144) — a finalised `REGISTER_DATA` carrying `coin-vaa-1:<record hash>` as 77 bytes of CBOR, written by the verifier |
+| A stranger can walk contract → consent → record → identity event, with no keys | `node scripts/check-live-consent.mjs` → **ACCEPTED**, then refuses three near misses: `consent_mismatch`, `wrong_subject`, `record_mismatch` |
+| The verification record carries no personal data | [`docs/consent-proof.json`](consent-proof.json) ships in the repository because there is nothing in it to withhold — `age:over_18`, `residence:eu`, `sanctions:clear` |
+| There is a live URL a judge can open | **https://coin-concordium.vercel.app** — the shop at `/`, the dashboard reading contract `13270,0` at `/owner` |
+| The dashboard needs no wallet to show real chain data | Open `/owner`: it reads the live contract read-only and says so. Signing needs a wallet; reading does not |
 | The owner app loads no chain code until you connect a wallet | Vite build output: main bundle 257.87 kB / 81.05 kB gzipped, `runtime` chunk 1,114.05 kB loaded on connect only |
 | Hashing stays out of the browser | `@coin/owner/browser` and `@coin/authority/browser` exclude `node:crypto` and Cedar's WASM — see their entry points |
 
@@ -70,12 +75,11 @@ Last verified: **6 Dec 2026**, on Concordium testnet contract `13270,0`.
 
 | Claim we want to make | What is missing |
 |---|---|
-| A verified human consented to **this** relationship, and here is the anchor | The whole check is built and runs against the real chain — what is missing is one Coin anchor on it. That needs the Verifier Service, a Reown project id and a funded account: errand 8. Finding #6 is otherwise closed. |
+| The predicates were proved by a Concordium zero-knowledge session | They are **asserted by the verifier**, not proved by the holder. The on-chain half is real; the identity half needs errand 8 — the Verifier Service, a Reown project id and a funded account. |
+| The deployed shop is backed by the live contract | The shop at `/` runs in dev mode and says so on every page. The policy, the terms hash, the registry read and every refusal are real; the relationship is a variable. The real one is at `13270,0`, behind `/owner`. |
 | The registry entry routes payment to the agent's own account | Agent 1829 is registered, but its `agentWallet` is still the owner account — the agent account does not exist yet. One `setAgentWallet` call fixes it. `check-coin-agent.mjs` prints the warning itself. |
 | The agent is identified by a `did:ccd` | Concordium's marketing promises one; the normative pages define CAIP-19 and CAIP-10 instead, and there is no resolution method to point at. Coin writes the CAIP-19 name. See finding #25. |
 | The watcher revokes a relationship when the registry revokes its agent | The refusal exists; the event subscription does not. |
-| There is a live URL a judge can open | Nothing deployed. **Now the largest remaining gap.** |
-| The owner app shows the real contract | `apps/owner-app/src/data/store.ts` is still an in-memory stand-in. The contract is live; the UI does not read it yet. |
 | The x402 gate has run against the real facilitator | Rehearsal only. `COIN_FACILITATOR_URL` is read but never exercised live. |
 | There is a believable route to mainnet | Mainnet is currently filed as a bonus rather than argued for. |
 | An unmodified x402 agent pays through the gate end to end | The gate works in rehearsal; it has never run against a real facilitator. |
