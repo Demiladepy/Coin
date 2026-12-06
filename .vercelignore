@@ -1,0 +1,9 @@
+node_modules
+**/node_modules
+.git
+coin/
+public
+**/dist
+target
+contracts/*/target
+*.log
