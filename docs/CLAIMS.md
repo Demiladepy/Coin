@@ -54,6 +54,7 @@ Last verified: **4 Dec 2026**, 594 TypeScript tests across 16 projects.
 | A verification record cannot carry personal data | The validator refuses anything but predicate names: `age:over_18` is accepted, `age:1990-04-02` and `name:…` throw — `packages/consent/src/record.ts` |
 | A broken explorer is reported as unreachable, never as a missing anchor | `readTransaction` throws on a malformed answer and returns null only for "no such transaction" |
 | Coin's anchor format matches the convention already on Concordium mainnet | A real 2021 `label:sha256` CBOR anchor is decoded by Coin's own reader, in the test suite |
+| Coin's own agent is registered on Concordium testnet, and the check is binding | `node scripts/check-coin-agent.mjs` — reads agent **1829** (`JyP9UavkBYpLv6tjwdVxr`, registered 6 Dec 2026) through Coin's own client, accepts the real claim and refuses three near misses: `wrong_owner`, `wrong_network`, `wrong_wallet` |
 | The owner app loads no chain code until you connect a wallet | Vite build output: main bundle 257.87 kB / 81.05 kB gzipped, `runtime` chunk 1,114.05 kB loaded on connect only |
 | Hashing stays out of the browser | `@coin/owner/browser` and `@coin/authority/browser` exclude `node:crypto` and Cedar's WASM — see their entry points |
 
@@ -64,7 +65,7 @@ Last verified: **4 Dec 2026**, 594 TypeScript tests across 16 projects.
 | The contract is deployed and you can read it on the explorer | No testnet deploy yet. Needs the five funded accounts in `05-errands.md`. |
 | A real payment settled on Concordium testnet, under a real relationship, and here is the hash | Nothing has moved on chain. **First priority.** |
 | A verified human consented to **this** relationship, and here is the anchor | The whole check is built and runs against the real chain — what is missing is one Coin anchor on it. That needs the Verifier Service, a Reown project id and a funded account: errand 8. Finding #6 is otherwise closed. |
-| Coin's **own** agent is registered, and the check is binding in the demo | The client is live and wired, but no agent has been registered for Coin yet. Registering is free and takes minutes — `05-errands.md`. Until then the dev shop names no token id and says so on boot. |
+| The registry entry routes payment to the agent's own account | Agent 1829 is registered, but its `agentWallet` is still the owner account — the agent account does not exist yet. One `setAgentWallet` call fixes it. `check-coin-agent.mjs` prints the warning itself. |
 | The agent is identified by a `did:ccd` | Concordium's marketing promises one; the normative pages define CAIP-19 and CAIP-10 instead, and there is no resolution method to point at. Coin writes the CAIP-19 name. See finding #25. |
 | The watcher revokes a relationship when the registry revokes its agent | The refusal exists; the event subscription does not. |
 | There is a live URL a judge can open | Nothing deployed. |

@@ -9,3 +9,7 @@ dist/
 # Vite local overrides
 .env.local
 *.local
+
+# Key material lives outside the working tree entirely; this is belt and braces.
+coin-keys/
+*.export

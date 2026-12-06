@@ -1,0 +1,297 @@
+Coin — Project Plan
+Dec 1, 2026 · @dd
+Locked concept
+Coin gives every AI agent a standing, scoped, revocable relationship with each shop it deals with, set up with a verified human's consent, enforced outside the agent, and checked by the shop before it accepts a payment or an action. Deadline: 9 December, 23:59 UTC.
+Tagline: Heads, the agent acts. Tails, a human answers for it.
+One-liner for judges: Concordium can prove you said yes. Coin lets you say stop.
+The gap, in Concordium's own words:
+Part 5 (25 Nov): "a Concordium record today is evidence of what an agent did rather than a fence around what it can do." Cutting off the agent's wallet "still happens in the application."
+Human Consent Request (Peter's AMA, 26 Nov) anchors a yes at one moment. It has no limits, no running count, no expiry and no way to withdraw.
+Protocol-Level Locks reach testnet mid-December and mainnet in January. They fence money only, not actions.
+The x402 facilitator checks nine rules about the transaction. None asks whether the agent is authorised to make it.
+What a relationship is: this agent, at this shop (named by verified domain), may do these actions, up to this much per period, until this lease ends. Only the owner can renew or revoke. The agent never sees or touches it.
+What Coin is not: not a new identity system (it uses Concordium ID and Agent IDP), not a rival payment protocol (it extends x402), not a lock (its payment half becomes a Simple Lock when those ship).
+How we win
+Each judging criterion gets one piece of evidence a judge can see in the video or click in the submission.
+Criterion
+What Coin shows
+Where the judge sees it
+1. Depth of integration
+All three pillars in one check: owner identity (Verify & Access, consent anchor), Agent Registry (agent active in CIS-8004, badge), payments (x402 with a PLT stablecoin, sponsored fees)
+The tenth rule running in the facilitator; CCDExplorer links for every step
+2. Path to production
+Payment half becomes a Simple Lock (Jan) then Enhanced Lock (Mar); setup step becomes Human Consent Request; age proofs come from Agent IDP; shop named by Domain Verification; mainnet deployment already live
+Path-to-production section answering Workshop 5's three questions, with a key diagram
+3. It works
+One unbroken flow on camera: unmodified agent pays, gets refused out of scope, gets revoked, lease expires live
+3-minute video; public repo; testnet and mainnet explorer links
+4. Usefulness
+Their own data: 75% of merchants call real-time revocation critical; shoppers rank spending caps and revocation first and second
+Mainnet usage, replies from x402 builders and merchants on X, shop-side package that integrates in an afternoon
+Ambition, which separates first from third: an x402 extension spec with a PR or issue on the x402-foundation repo, a reputation signal built from real relationships, an AP2 importer, and tripwires that auto-revoke. None of these exist on Concordium's roadmap.
+Non-negotiable: the agent is never modified. Coin lives with the owner and the shop, so "bring the agent you already run" is literally true.
+Architecture
+Seven parts, and the agent is not one of them: the owner side sets and kills authority, the chain holds its state, the shop side enforces it.
+
+Coin architecture · owner side, chain, shop side
+The owner side writes authority (create, renew, revoke, top-up); the shop side reads it (status, agent active, spend) before the facilitator co-signs; the agent only pays and acts with a standard x402 client, from a stablecoin float.
+Part
+Runs where
+Job
+Relationship contract
+Concordium (Rust, concordium-std)
+Holds every relationship's status, lease, cap and spend. Owner-only renew and revoke
+Owner app
+Web app + small owner service
+Setup with Verify & Access and a consent hash, automatic renew + top-up, revoke, multi-shop dashboard, reputation view
+Coin facilitator
+Our server, forked from @x402/concordium
+The nine x402 rules plus the tenth rule, at verify and again at settle; records spend after settlement
+Shop server
+Demo wine shop + reusable middleware package
+Advertises the Coin extension in its 402 response, checks scope on non-payment actions, issues signed receipts
+Watcher
+Our server
+Subscribes to contract and registry events, runs tripwire rules, auto-revokes, asks Claude to explain anomalies
+AP2 importer
+Owner app module
+Turns an AP2 open mandate's constraints into Coin relationship terms
+x402 extension spec
+specs/extensions in our fork
+Specifies the Coin authority extension and the tenth rule; opened as a PR or issue upstream
+Relationship record (on-chain)
+Owner account, agent account, agent's registry entry, shop account, shop domain hash, terms hash (the full terms and policy stay off-chain with owner and shop), consent anchor, token, cap per period, period length, period start, spent this period, lease expiry, status (Pending, Active, Revoked, Ended).
+Contract entrypoints
+create (owner) records a Pending relationship.
+accept (shop) moves it to Active. Two signatures, matching Concordium's own line that authority depends on "what each relevant party permitted."
+renew (owner only) extends the lease, capped at 7 days per renewal.
+revoke (owner only) and end (shop only) stop it immediately.
+record_spend (shop's facilitator only) rolls the period, rejects anything over the cap, adds the amount.
+status (view, free) returns live or not, the reason, remaining budget and lease expiry.
+Every change emits an event: Created, Accepted, Renewed, Revoked, Ended, Spent.
+The agent's key can call none of these. A compromised agent cannot keep itself alive.
+The tenth rule
+Run at /verify and again at /settle, right before the sponsor signature:
+The payment carries a Coin relationship ID in the extension field.
+The relationship is Active and the lease has not expired.
+The sender is the relationship's agent account and the recipient is its shop.
+The agent's Agent Registry entry is active.
+Amount plus spent this period stays under the cap.
+The action is allowed by the relationship's policy, whose hash matches the on-chain terms hash.
+After settlement the facilitator calls record_spend and returns a signed receipt (x402 offer-and-receipt extension).
+Keys and money
+Owner's main account: never touched by Coin.
+Treasury account (owner's identity): funds top-ups. Compromise loses at most the treasury.
+Agent account (second account under the owner's identity): holds stablecoins only, no CCD, so it cannot pay its own fees and every payment must be sponsored. Compromise loses at most one period's float.
+Owner service key: signs renewals and top-ups together. If it stops, leases lapse and the agent stops: it fails closed.
+Facilitator sponsor account: holds CCD for fees.
+Non-payment actions
+The agent identifies itself on non-payment routes either by a micro-fee x402 call (works with any unmodified x402 client) or, as an ambition item, through x402's sign-in-with-x extension extended to Concordium, which today lists no Concordium support.
+Task plan
+Eight batches, run in order; Batch 5 extras start only after the Batch 4 core gate passes. Submit by 8 December, keeping 9 December as buffer.
+Batch 0: errands and spikes (start today)
+☐ Submit the testnet PLT issuance request form, and ask in Discord how hackathon builders get testnet USDR or EURR
+☐ Ask in Discord: how is an Agent IDP identity object revoked or expired if the agent's key is compromised?
+☐ Create the owner identity on testnet, then a treasury account and an agent account under it; get faucet CCD
+☐ Register a test agent in the Agent Registry, revoke it, and record how its status reads through the contract view and the MCP server
+☐ Run the Verify & Access tutorial locally with the Docker verifier; record the VAA transaction
+☐ Fork x402-foundation/x402, build @x402/concordium, run its testnet integration test, stand up our own facilitator with a CCD-funded sponsor account
+☐ Read the CIS-8004 contract's view functions on testnet (mainnet index is 10082) to know how to check an agent is active
+Batch 1: relationship contract
+☐ Write the contract with concordium-std (entrypoints in Architecture)
+☐ Integration tests with concordium-smart-contract-testing: owner-only renew and revoke, agent key rejected on every entrypoint, cap enforcement, period rollover, lease expiry, two-signature accept
+☐ Build with an embedded schema, deploy to testnet, generate the TypeScript client
+Batch 2: payment path
+☐ Coin facilitator: the tenth rule at verify and settle, then record_spend
+☐ Signed receipts using x402's offer-and-receipt extension
+☐ Policy engine: relationship terms written in Cedar, evaluated with cedar-wasm; the policy hash is the on-chain terms hash
+☐ Shop middleware package, then the demo wine shop on top of it: pay for items, view orders (allowed), change delivery address (forbidden)
+☐ Non-payment routes identified by a micro-fee x402 call
+Batch 3: owner app
+☐ Wallet connection (Concordium browser wallet and WalletConnect)
+☐ Setup flow: Verify & Access proof, terms form, consent hash anchored in the Human Consent Request pattern, create, wait for shop accept
+☐ Owner service: automatic renew plus top-up to the period float
+☐ Revoke button, multi-shop dashboard, live status from contract events
+Batch 4: core gate
+☐ Scripted run with an unmodified x402 client: buy inside cap, over-cap attempt refused, address change refused, revoke then refused, 5-minute lease expires live then refused
+☐ Every step logs its CCDExplorer link
+☐ Gate passes when the whole script runs clean twice in a row
+Batch 5: extras
+☐ Watcher with tripwires (new recipient, spending burst, 80% of cap, outside allowed hours) that auto-revoke on a rule hit
+☐ Claude writes the owner a plain-language explanation of each trip; it never revokes on its own judgement
+☐ Reputation from relationships and signed receipts: completed, ended by shop, revoked by owner, total settled; shown to the shop before it accepts
+☐ AP2 importer: parse an open checkout mandate (SD-JWT), map its constraints to Coin terms, test with AP2's human-not-present x402 sample
+☐ x402 extension spec in specs/extensions, following the existing extension format; open the PR or issue upstream
+☐ Stretch: Concordium support in sign-in-with-x; an upto scheme for Concordium
+Batch 6: mainnet and polish
+☐ Deploy the contract to mainnet; run the core flow once with a small real stablecoin amount
+☐ Apply the design direction across owner app and shop
+☐ Post on X asking x402 builders and merchants whether they would check this; collect replies
+Batch 7: submission
+☐ 3-minute video (script below)
+☐ Repo README with the architecture diagram, setup, and testnet and mainnet links
+☐ Description, Concordium components used, path to production
+☐ Submit on 8 December
+Libraries and tools
+The stack is chosen so every layer is either Concordium's own code or a standard the judges respect; nothing here is a generic template.
+Layer
+Library or tool
+Why this one
+Contract
+concordium-std + cargo-concordium (build with -e to embed the schema; --verifiable for a reproducible build)
+Concordium's Rust contract stack; verifiable builds are a credibility point on mainnet
+Contract tests
+concordium-smart-contract-testing
+Off-chain end-to-end tests of the real Wasm module; the old unit-test infrastructure is deprecated
+Contract client
+@concordium/web-sdk, plus a TypeScript client generated from the embedded schema (check ccd-js-gen)
+Typed calls from owner app, facilitator and watcher
+Payments
+x402-foundation/x402 fork: @x402/concordium (client, server, facilitator), @x402/core
+Official Concordium scheme; supports CCD and PLTs; testnet default asset USDR
+Receipts
+x402 offer-and-receipt extension (specs/extensions)
+Signed receipts for dispute evidence and reputation, already a written x402 extension
+Agent sign-in (stretch)
+x402 sign-in-with-x extension (CAIP-122)
+Identifies the agent on non-payment routes; no Concordium chain listed yet, so adding it is an upstream contribution
+Identity
+Verify & Access: @concordium/verification-web-ui + Docker verifier service
+Writes a Verification Audit Anchor on-chain; WalletConnect to the ID app
+Registry
+Agent Registry app, registry MCP server, agent-registry-indexer Docker image
+Indexer subscribes to CIS-8004 events: our watcher reuses the pattern for revocations
+Policy
+Cedar with cedar-wasm
+Relationship terms as Cedar policies; forbid always overrides permit; Cedar is formally modelled and proved in Lean, which is a strong line for a security judge
+AP2
+google-agentic-commerce/AP2 samples and schemas; ap2-protocol-js for SD-JWT mandate parsing in TypeScript
+AP2 v0.2 uses SD-JWT open and closed mandates; the repo has a human-not-present x402 sample to import
+Prior art
+UCAN spec, Authenticated Delegation
+Cited in the pitch, not used in code
+AI
+Claude API (anomaly explanations only)
+Explains tripwires to the owner; never decides a revocation
+Agent under test
+x402's own example client, unmodified
+Proves "bring the agent you already run"
+Video
+Remotion
+Title cards, diagrams and the coin animation as code, cut around real screen captures
+UI motion
+Motion (React), Rive or React Three Fiber for the coin
+The coin flip as the status indicator (see Design)
+E2E
+Playwright
+Drives the core-gate script and records clean screen captures for the video
+Design direction
+Every relationship is drawn as a coin, and the coin's state is the product's state: one glance tells the owner what each agent may still do.
+Heads: the agent and the shop's verified domain. Tails: the owner's verified badge, never a name.
+The rim is the lease. It drains like a clock as expiry nears; a renewal refills it.
+The face fill is the budget. Spent this period against the cap.
+Revoke flips the coin to tails and stamps it void. That flip is the only big animation in the product, so it lands in the video.
+The Stop button is the hero of every relationship screen, sized for a thumb. Owners will revoke from a phone.
+Palette: ledger paper off-white, ink black, one minted-copper accent; status colours only for live, expiring and void. No purple gradients, no glassmorphism.
+Type: an engraved-feeling serif for amounts and dates, a monospace for accounts and hashes, a plain sans for everything else.
+Words: plain language, no crypto jargon. "Allowed at vinoteca.example until 14:05, €18 of €60 left."
+Shop side: each signed receipt rendered like a mint stamp, with the relationship status at the moment of payment.
+Accessibility: every state also written in text, never colour alone; the flip respects reduced-motion settings.
+Demo script and submission
+The video finishes Concordium's own five-part story: the wine basket from Part 1 completes without the owner, and stops the moment the owner says stop. Allow about 10 seconds per payment for finality.
+0:00–0:20 Problem, in their words: "evidence of what an agent did rather than a fence around what it can do." The 75% merchant revocation figure on screen.
+0:20–0:45 Setup: owner proves over 18 with the ID app, sets €60 a month at the wine shop, groceries and wine only, may view orders, may not change address. Shop accepts. Coin appears, heads up.
+0:45–1:15 An unmodified x402 agent reorders the weekly shop and pays in stablecoin, fee sponsored. Rim and face update. Explorer link on screen.
+1:15–1:40 Manipulated agent tries €500, then a new delivery address. Both refused by the tenth rule, with the reason shown.
+1:40–2:05 Owner taps Stop. The coin flips to tails, void. The next payment is refused. Explorer shows the revoke.
+2:05–2:25 A second relationship with a 5-minute lease: the owner service is switched off, the rim runs out on camera, the agent is refused. Fails closed.
+2:25–2:45 Extras in one beat each: tripwire auto-revoke with Claude's explanation, reputation shown at accept, AP2 mandate imported.
+2:45–3:00 Path to production: Locks, Human Consent Request, Agent IDP, Domain Verification slot in. Tagline.
+Submission checklist
+☐ Description: what Coin is, how it works, which Concordium components it uses
+☐ Public repo: contract, facilitator fork, shop middleware, owner app, watcher, extension spec
+☐ Demo video, 3 minutes maximum
+☐ CCDExplorer links: contract, agent registration, a payment, a refusal context, a revoke; testnet and mainnet
+☐ Path to production: Workshop 5's three questions answered, key diagram, Locks and consent migration
+☐ Link to the x402 PR or issue
+Pitch, proof bank and answers
+The pitch argues from Concordium's own words first, then outside standards, then our build.
+Pitch outline
+Opener: Doris's line, credited, "The next evolution of AI is autonomous economic participation." Then: participation needs someone who answers for it.
+Their scorecard: four questions a shop asks; question 4 is their weakest answer.
+Their consent is a moment; a relationship is a lifecycle. Coin lets you say stop.
+Live flow (the video).
+x402 checks nine rules; Coin adds the tenth.
+Prior art and where it stops: AP2, Authenticated Delegation, UCAN.
+Path to production and the roadmap items Coin consumes.
+Tagline.
+Proof bank
+Claim
+Source
+A Concordium record is evidence, not a fence; cutting off the wallet happens in the application
+Concordium Explained Part 5, 25 Nov 2026
+75% of merchants call real-time revocation critical; shoppers rank caps 30%, revocation 29%
+Checkout.com survey, cited in Part 5
+Authority depends on "what each relevant party permitted"
+Concordium blog, 16 Jul 2026 (Amazon v. Perplexity)
+A private policy hash is possible but "not currently a standard authorisation feature"
+Concordium blog, 16 Jul 2026
+"The badge alone is public and can be copied"
+Concordium blog, 1 Sep 2026
+Survivability should not depend on the agent that was compromised
+Concordium blog, 23 Jul 2026
+Human Consent Request anchors a hash of a yes; Agent IDP is on DevNet
+Peter Marirosans, AMA, 26 Nov 2026
+Today the only hard limit is the agent account's balance
+Doris Benda, Workshop 4 slide
+AP2 treats every agent as a potential attacker, yet double-spend protection still relies partly on the agent
+AP2 Security and Privacy Considerations
+The Concordium x402 facilitator verifies 9 rules, none about authority
+@x402/concordium README
+Short-lived certificates beat revocation
+Let's Encrypt, 20 Feb 2025
+OIDC-based delegation risks provider surveillance and relies on third parties to enforce
+Authenticated Delegation, arXiv 2501.09674, section 5
+Prepared answers
+Isn't this Protocol-Level Locks? Locks fence money for listed recipients. Coin's payment half becomes a Simple Lock in January; its authority half (actions, scope, leases, shop checks, receipts) has no Lock equivalent.
+Why not app-level limits like XDC AI? Those live inside the agent's own app. Coin lives outside the agent, the shop can check it, and the owner can withdraw it.
+Why not AP2? AP2 defines the mandate; it has no revocation and leans on the agent for double-spend. Coin imports AP2 mandates and adds both.
+Why not Agent IDP? It proves facts about the owner. Coin governs what the agent may do. A shop can require both.
+What if the agent's key is stolen? Loss is capped at one period's float, only to the relationship's shop, until revoke or lease expiry.
+What if your server dies? Leases lapse and agents stop. It fails closed.
+Does this take CCD out of the picture? No: every create, renew, revoke, spend record and sponsored payment is a CCD fee, paid by businesses, as Concordium designed.
+Risks, open questions, sources
+The biggest risk is the test stablecoin arriving late; every other risk has a fallback that keeps the core flow on camera.
+Risk
+Fallback
+No testnet stablecoin in time (no public PLT faucet; issuance is manual)
+Demo pays in test CCD; relationship logic is token-agnostic
+Agent account under the owner's identity is awkward to create
+Use a separate test identity for the agent account and say so
+Extras eat into the core
+Batch 5 starts only after the Batch 4 gate
+A revoke lands between verify and settle
+Tenth rule runs again at settle; residual window is about one block
+Agent pays through another facilitator
+Only stablecoins in its account and a small float cap the damage
+Judges read it as early Locks
+Non-payment scope (address change refused) is in the demo
+Mainnet deploy slips
+Testnet is required; mainnet is a bonus, kept to Batch 6
+Open questions
+☐ How do hackathon builders get testnet USDR or EURR? (Discord)
+☐ How is an Agent IDP identity object revoked or expired? (Discord)
+☐ Can the owner hold a key on the agent account to sweep the float on revoke? (spike)
+☐ Is a TypeScript client generator available for the contract schema? (spike)
+Sources
+Four Questions a Shop Asks Before Selling to an AI Agent, Concordium, 25 Nov 2026
+x402-foundation/x402: Concordium exact scheme, @x402/concordium, extensions (offer-and-receipt, sign-in-with-x)
+Verify & Access tutorial and how it works
+Agent Registry indexer
+Integration tests for Concordium contracts
+AP2 Security and Privacy Considerations and AP2 repository overview
+Authenticated Delegation and Authorized AI Agents, South et al., 2025
+UCAN specification
+Lean Into Verified Software Development (Cedar), AWS
+Remotion
+Concordium white paper (Feb 2026), roadmap (Nov 2026), blog compilation, workshop slides, and Peter Marirosans' AMA (26 Nov 2026), supplied by Demilade
