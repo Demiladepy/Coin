@@ -29,11 +29,16 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Build first. The packages typecheck against each other's dist/*.d.ts,
+      # so a typecheck before the build fails on a clean checkout with "cannot
+      # find module @coin/policy" -- which is what the first run of this
+      # workflow did, while it passed locally because dist was already there.
+      # Exactly the class of thing a CI job exists to catch.
+      - run: pnpm -r build
       - name: typecheck
         # strict + exactOptionalPropertyTypes + verbatimModuleSyntax, every
         # project. A README that claims this should be made to prove it.
         run: pnpm -r typecheck
-      - run: pnpm -r build
       - run: pnpm -r test
 
   contract:
@@ -49,9 +54,14 @@ jobs:
         # source pulls wasm-opt, which is slow here and refuses to link at all
         # on some toolchains. See the environment traps in the README.
         run: |
-          curl -sSL -o /usr/local/bin/cargo-concordium \
-            https://github.com/Concordium/concordium-smart-contract-tools/releases/download/releases/cargo-concordium/5.0.0/cargo-concordium-linux-amd64
+          curl -sSLf -o /usr/local/bin/cargo-concordium \
+            https://github.com/Concordium/concordium-smart-contract-tools/releases/download/releases/cargo-concordium/5.0.0/cargo-concordium-x86_64-unknown-linux-gnu
           chmod +x /usr/local/bin/cargo-concordium
+          # A guessed asset name downloads GitHub's 404 page, chmod makes it
+          # executable, and the shell then reports `Not: not found` from the
+          # first word of "Not Found". These two lines fail where it happens.
+          file /usr/local/bin/cargo-concordium | grep -q ELF
+          cargo concordium --version
       - name: build the module
         working-directory: contracts/coin-relationships
         run: cargo concordium build --out concordium-out/module.wasm.v1
