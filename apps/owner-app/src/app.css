@@ -1019,3 +1019,9 @@ button.group__row:hover {
 .group--quiet .group__row {
   border-block-end-color: var(--border);
 }
+
+/* An ended relationship's column. "none", not a balance it cannot spend. */
+.group__amount--spent {
+  color: var(--ink-faint);
+  font-weight: 500;
+}

@@ -174,13 +174,23 @@ item 1 is fixed.
 would take a PLT stablecoin with no change, but this demo settles in CCD. A2A is
 not used at all. Neither box gets ticked.
 
-### 15. The UI is not good enough
+### 15. The UI is better than it was, and is not finished
 
-**State: not done.** Said plainly because it is true. The dashboard is a narrow
-column stranded in a desktop window; the live relationship — the single most
-important fact on the site — is not visible on the shop's page at all; the two
-pages do not link to each other; and the most prominent control on the dashboard
-is a dead end (item 6).
+**State: partly done.** What was wrong on 7 December, and what is now true:
+
+| was | now |
+|---|---|
+| The live relationship was not on the shop's page at all | A proof strip leads the page: contract, relationship, state, lease, spend against the cap, policy hash, consent anchor, and a CCDScan link |
+| The dashboard was a 34rem column stranded in a desktop window | Wide on the list route, with a matching band above it |
+| The two pages did not link to each other | Both link both ways |
+| The loudest control on the dashboard was a dead end | Moved to a rail and says, before the click, that setup stops for want of a consent anchor |
+| Six near-identical rows, five of them ended | Standing and ended split, with the reason the ended ones are kept |
+| The two pages disagreed about the lease (7 days / 6 days) | Both floor, so both say 6 |
+| Ended rows showed a spendable-looking balance | They say "none", and keep the cap they had |
+
+**Still not done:** reputation appears in neither UI (item 12), there is no dark
+mode, and nothing has been tested with a screen reader. Both pages have been
+looked at only at 1440px; the narrow layouts are written but unverified.
 
 ---
 

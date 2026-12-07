@@ -87,15 +87,26 @@ export function Dashboard({
             )}
           </span>
         </span>
-        <span className="group__amount num">
-          {/* The unit once, on the quiet line: repeating it on both squeezed
-              the domain into an ellipsis. */}
-          {formatAmount(relationship.status.remaining, relationship.status).replace(
-            ` ${relationship.status.tokenId}`,
-            "",
-          )}
-          <small>of {formatAmount(relationship.status.cap, relationship.status)}</small>
-        </span>
+        {relationship.status.live || relationship.status.state === "Pending" ? (
+          <span className="group__amount num">
+            {/* The unit once, on the quiet line: repeating it on both squeezed
+                the domain into an ellipsis. */}
+            {formatAmount(relationship.status.remaining, relationship.status).replace(
+              ` ${relationship.status.tokenId}`,
+              "",
+            )}
+            <small>of {formatAmount(relationship.status.cap, relationship.status)}</small>
+          </span>
+        ) : (
+          /* An ended relationship still has a `remaining` on chain, and
+             printing it put "60.000000 of 60.000000 CCD" beside a row that
+             cannot spend anything — which reads as a full budget. The cap it
+             had is worth keeping; the balance is not. */
+          <span className="group__amount group__amount--spent num">
+            none
+            <small>cap was {formatAmount(relationship.status.cap, relationship.status)}</small>
+          </span>
+        )}
         <ChevronRight className="chev" />
       </button>
     );
