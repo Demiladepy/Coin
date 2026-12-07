@@ -1,0 +1,208 @@
+# Status: what is finished, and what is not
+
+Written 7 December 2026, one day before the deadline. Updated by hand, not
+generated.
+
+The rule for this file: something is in **Done** only if a stranger can check it
+without me present, and I have watched it pass. Everything else is in **Not
+done** or **Partly done**, however close it feels. "Nearly" is not a state.
+
+Counts: 597 TypeScript tests across 16 projects and 29 contract tests, green on
+[CI](https://github.com/Demiladepy/Coin/actions/workflows/ci.yml), which is how
+you check that line without taking my word for it.
+
+---
+
+## Done — and checkable by a stranger
+
+| # | Thing | How you check it |
+|---|---|---|
+| 1 | The relationship contract exists and is deployed | [`13270,0`](https://testnet.ccdscan.io/contracts?dcount=1&dentity=contract&dcontractAddressIndex=13270&dcontractAddressSubIndex=0) on Concordium testnet, 12 entrypoints, embedded schema |
+| 2 | The agent cannot call any entrypoint | `cargo test --test tests` → `agent_key_is_rejected_on_every_entrypoint` |
+| 3 | 29 contract properties, one test each | The CI job named "29 contract tests" |
+| 4 | 597 TypeScript tests, 16 projects, 0 failures | The CI job named "597 TypeScript tests", counts in its log |
+| 5 | The whole workspace typechecks under `strict` + `exactOptionalPropertyTypes` | Same CI run, `pnpm -r typecheck` step |
+| 6 | A consent anchor written on chain by a verifier | [`575c4c65…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=575c4c655c4d867b0f6a27c8d9138ea9c67ca7b5fd088fd63cf4d610e07052aa) — `REGISTER_DATA`, 77 bytes of CBOR |
+| 7 | A relationship created and accepted on chain, by two parties | Relationship 5: create [`9719cec2…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=9719cec2ffd14dab81df64784466bb617b6ab21cb3d5641a97c43c6ea433c8fd), accept [`f5526f47…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=f5526f4775c6e6362652bd00c5d5a02bf32aacf0ef1abad173b8f5e86891fe1c) |
+| 8 | Real CCD moved from the agent to the shop | [`df0a317d…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=df0a317db5bba403fd77de00d606b40226a86fb6bbae696ada8c76ef825c26b7) — 18 CCD. A **direct transfer**, not an x402 settlement; see Not done #1 |
+| 9 | The spend booked against the cap, bound to the policy hash | [`a13e811a…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=a13e811a264b1f17b2fac2583b8d48f77e25d4b533202c048d8d6a39ba7a260b) |
+| 10 | **The contract refusing a spend over the cap** | [`09505fad…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=09505fad1c6dc341b63ef9e2cdc90a668d053b401873a941e7eaddb84c32fc6a) — `OverCap`, and the counter did not move |
+| 11 | A revoke, immediate and terminal, on chain | [`7e017907…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=7e01790703d034ff72dcf48a790d3b24184dcfbeed6156d82c37ba8cdb4fca38) |
+| 12 | A deployed shop that reads the contract on every request, holding no key | `curl https://coin-concordium.vercel.app/coin/live` |
+| 13 | A non-payment action the owner allowed, allowed live | `GET /orders` with a token → `200` and the remaining balance from chain |
+| 14 | A non-payment action the owner forbade, refused live | `POST /orders/ord_1/address`, same token, same second → `403 policy_denied` |
+| 15 | A dashboard that reads the live contract with no wallet | https://coin-concordium.vercel.app/owner |
+| 16 | Four consent links walkable by a stranger with no keys, and three near misses refused | `node scripts/check-live-consent.mjs` |
+| 17 | Coin's agent registered in the live CIS-8004 registry, with a binding check | `node scripts/check-coin-agent.mjs` — token 1829, accepts the real claim, refuses `wrong_owner` / `wrong_network` / `wrong_wallet` |
+| 18 | Receipts in x402's own `offer-receipt` format, checkable with no Coin code | `node scripts/check-receipt.mjs https://coin-concordium.vercel.app` |
+| 19 | A shop's signing key authorised by its own domain | `did:web` resolved from the served `/.well-known/did.json`, checked in the script above |
+| 20 | The relationship readable back with no keys, no node, no account | `node scripts/verify-live.mjs` |
+| 21 | No `concordium-client` needed for any of it | Every script above drives the chain through `@concordium/web-sdk` |
+| 22 | The x402 extension spec, written to be opened upstream | [`specs/extensions/coin-authority.md`](../specs/extensions/coin-authority.md) |
+| 23 | 30 findings written up, including two that changed the contract | [`docs/01-findings.md`](01-findings.md) |
+| 24 | A claims ledger that lists what is *not* proven | [`docs/CLAIMS.md`](CLAIMS.md) |
+
+That is the honest Done list. Twenty-four items, every one of them with a link
+or a command.
+
+---
+
+## Not done
+
+Ordered by how much each one costs the submission.
+
+### 1. x402 settlement has never run against the live facilitator
+
+**State: not done.** `POST /orders` on the deployment answers `503`.
+
+What exists and is tested in rehearsal against upstream's real interfaces: the
+resource-server extension, all five hooks, the tenth rule run at verify and
+again at settle, the exactly-once `record_spend`, `AfterSettleAbortError` on an
+unrecorded spend, and the signed offers and receipts.
+
+What has never happened: a payment going through Concordium's hosted facilitator
+and being refused or allowed by Coin at `/verify`.
+
+**This is the biggest hole in the submission.** The headline is "x402 checks
+nine rules, Coin adds the tenth", and the tenth has not run in the place the
+sentence describes. The on-chain `OverCap` refusal is the deeper check and it is
+real, but it is the contract refusing, not the gate.
+
+**Blocked on:** a facilitator API key. One key, then a redeploy.
+
+### 2. No demo video
+
+**State: not done.** Script written ([`docs/10-demo-script.md`](10-demo-script.md)),
+nothing shot.
+
+### 3. No deck
+
+**State: not done.**
+
+### 4. Not on mainnet
+
+**State: not done.** No mainnet deploy, no mainnet transaction, and the testnet
+module was **not** built with `--verifiable`, so the deployed Wasm cannot be
+checked against these sources.
+
+[`docs/09-mainnet.md`](09-mainnet.md) is a plan, and a plan is not a deploy. A
+judge comparing against an entry with a mainnet hash will see the difference.
+
+### 5. The identity predicates are asserted, not proved
+
+**State: not done, and honestly so.**
+
+The verification record is written by the shop's backend acting as verifier —
+which is where Verify & Access puts it — and the on-chain half is real and
+walkable. What has never run is a Concordium zero-knowledge session producing
+`age:over_18` from a holder's credential.
+
+**Blocked on:** Verifier Service onboarding. A request, not a build.
+
+### 6. Creating a relationship from the owner app does not work on chain
+
+**State: not done.** The setup flow runs and produces a real terms document and
+a real Cedar policy, and then refuses to submit, with this on screen:
+
+> Creating on chain is not wired yet: the relationship commits a consent anchor,
+> and setup has no Verify & Access proof to anchor.
+
+Every relationship on chain was created by `scripts/anchor-consent.mjs`, which
+does have an anchor to commit. The app's path is blocked behind item 5.
+
+This matters more than its size suggests, because **"Set up a new relationship"
+is the most prominent button on the dashboard** and it leads somewhere that
+cannot finish.
+
+### 7. Revoke and renew from the owner app are wired but unexercised
+
+**State: partly done, and unverified.**
+
+`revoke` and `renew` are implemented against the wallet, typechecked, and
+covered by unit tests over the decoding. Neither has been run against the
+deployed site with a wallet connected, so I cannot claim the button works —
+only that it exists and the code path is tested.
+
+Every revoke that is on chain was sent by a script, not by the app.
+
+### 8. `setAgentWallet` is unset on the registry entry
+
+**State: not done, and may be impossible through the supported path.**
+
+Agent 1829's `agentWallet` is still the owner account, so the owner/payer
+distinction the field exists for is unexpressed. It is a signed permit whose
+message layout is unpublished and which no interface exposes — finding #28.
+`check-coin-agent.mjs` prints the warning itself rather than relaxing the check.
+
+### 9. The watcher does not subscribe to registry events
+
+**State: not done.** The refusal exists and is tested; the subscription does not.
+An agent revoked in the Agent Registry stays spendable until its lease lapses or
+a human notices.
+
+### 10. The renewal service is written but not operated
+
+**State: partly done.** `@coin/renewer` is built and has 33 tests. Nothing runs
+it. Running it means a key on a server, which is why `renewer` is a separate
+contract role at all.
+
+### 11. Receipt keys are derived from a public seed
+
+**State: deliberately not done.** The deployed shop derives its receipt key from
+a seed that ships in the public bundle, so every serverless instance signs with
+the same key and old receipts keep verifying. A receipt therefore proves the
+shop's *statement* and nothing about the shop's *identity*. `/coin/receipt-key`
+says so. Real custody and a published rotation history are mainnet work.
+
+### 12. Reputation is built but barely surfaced
+
+**State: partly done.** `@coin/reputation` has 25 tests and a `/coin/standing`
+route on the shop. It appears nowhere in either UI, so a judge will not find it.
+
+### 13. `/coin/action-token` is a stand-in
+
+**State: deliberate, and a weakness.** A shop issues an action token when the
+agent pays; with settlement unconfigured there is no payment, so the deployed
+shop hands one to anybody and the route says so. It is not a bypass — the guard
+re-reads the contract and asks the policy on every request — but it is a demo
+shortcut standing where a mechanism should be, and it disappears the moment
+item 1 is fixed.
+
+### 14. PLT and A2A are not used
+
+**State: not done, and not claimed.** The contract is token-agnostic `u128` and
+would take a PLT stablecoin with no change, but this demo settles in CCD. A2A is
+not used at all. Neither box gets ticked.
+
+### 15. The UI is not good enough
+
+**State: not done.** Said plainly because it is true. The dashboard is a narrow
+column stranded in a desktop window; the live relationship — the single most
+important fact on the site — is not visible on the shop's page at all; the two
+pages do not link to each other; and the most prominent control on the dashboard
+is a dead end (item 6).
+
+---
+
+## What the scores actually were, and why
+
+A hostile judge pass was run on 7 December against **this** build — it saw
+relationship 5, the live `/coin/live`, the self-check feed and the current
+README. Not an earlier one.
+
+| criterion | score | moved since? |
+|---|---|---|
+| Use of Concordium components | 7/10 | no — gated on items 1, 5, 8 |
+| Technical execution | 6/10 | no — gated on item 1 |
+| Originality | 7/10 | unchanged |
+| Path to mainnet | 4/10 | **no** — gated on item 4, and a plan does not move it |
+| Completeness | 3/10 | **no** — gated on items 2 and 3 |
+
+Fixes made after that pass were to **accuracy**, not capability: a stale claims
+ledger, four overclaims, the unlabelled feed, the bare "Stopped" rows, and CI so
+the test counts are checkable. Those stop a judge catching the entry in a
+contradiction, which is worth real points on a second read — but none of them
+puts a payment through a facilitator, shoots a video, or deploys to mainnet.
+
+**So: 3/10 and 4/10 are current.** They move when items 1 to 4 move, and three of
+those four are not mine to do.

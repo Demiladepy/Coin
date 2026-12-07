@@ -347,23 +347,27 @@ docs/01-findings.md             30 loopholes, gaps and design questions found wh
 docs/09-mainnet.md              the path from testnet to production
 docs/10-demo-script.md          the demo video, beat by beat
 docs/11-submission.md           the submission form, written out, and the checklist
+docs/12-status.md               what is finished and what is not, item by item
 docs/LIVE.json                  every transaction hash, written by the scripts that sent them
 ```
 
 ### Documentation worth reading, in order
 
-1. [`docs/CLAIMS.md`](docs/CLAIMS.md) — every public claim with the command or
+1. [`docs/12-status.md`](docs/12-status.md) — 24 finished things with a link or
+   a command beside each, and 15 unfinished ones in the order they cost the
+   project. Written so that "nearly" is not a state.
+2. [`docs/CLAIMS.md`](docs/CLAIMS.md) — every public claim with the command or
    transaction that backs it, plus two sections a reader should check first: what
    is **not yet proven**, and what Coin **deliberately does not claim**.
-2. [`docs/01-findings.md`](docs/01-findings.md) — thirty findings, including
+3. [`docs/01-findings.md`](docs/01-findings.md) — thirty findings, including
    several that changed the contract. #29 and #30 are the most useful: a schema
    that was 8 KiB of someone else's memory, and a `policy_hash` that correctly
    hashed a policy nobody enforced.
-3. [`docs/09-mainnet.md`](docs/09-mainnet.md) — what moving to production costs,
+4. [`docs/09-mainnet.md`](docs/09-mainnet.md) — what moving to production costs,
    what it needs from Concordium, and what is still missing.
-4. [`specs/extensions/coin-authority.md`](specs/extensions/coin-authority.md) —
+5. [`specs/extensions/coin-authority.md`](specs/extensions/coin-authority.md) —
    the extension, written to be opened upstream rather than to be read here.
-5. [`docs/10-demo-script.md`](docs/10-demo-script.md) — the demo, beat by beat,
+6. [`docs/10-demo-script.md`](docs/10-demo-script.md) — the demo, beat by beat,
    including the questions a judge is most likely to ask and the honest answers.
 
 ---
