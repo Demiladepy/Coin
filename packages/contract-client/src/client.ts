@@ -58,10 +58,9 @@ export interface CoinContractConfig {
  * payment, so they are on the hot path and deliberately do nothing but one
  * round trip and a decode. Writes are ordinary account transactions.
  *
- * **Not yet verified against a node.** Every call below is written against the
- * SDK's published types and type-checks, but nothing here has spoken to
- * testnet, because the contract is not deployed yet. The decoding it depends on
- * *is* tested (`decode.test.ts`), so what remains unproven is the transport.
+ * Verified against testnet contract `13270,0` on 6 December 2026: deploy,
+ * create, accept, record_spend and the `status`/`resolve` views have all run
+ * against a real node. See `docs/LIVE.json` for the transaction hashes.
  */
 export class CoinContractClient {
   private readonly contractName = ContractName.fromString(CONTRACT_NAME);
@@ -89,7 +88,11 @@ export class CoinContractClient {
 
   /** `status(id)`, for the owner's dashboard and the watcher. */
   async status(id: bigint): Promise<RelationshipStatus | null> {
-    return this.view("status", { id: id.toString() });
+    // A JSON number, not a decimal string: the module schema distinguishes
+    // the two and rejects a string for a u64. Sending a string parses as
+    // valid JSON and then fails inside the serializer, which is why this
+    // compiled fine and would only have failed against a real node.
+    return this.view("status", { id: Number(id) });
   }
 
   private async view(entrypoint: string, params: unknown): Promise<RelationshipStatus | null> {
@@ -138,11 +141,11 @@ export class CoinContractClient {
     record: SpendRecord,
   ): Promise<{ readonly transactionHash: string; readonly remaining: bigint }> {
     const hash = await this.send("record_spend", {
-      id: record.relationshipId.toString(),
+      id: Number(record.relationshipId),
       amount: record.amount.toString(),
       policy_hash: record.policyHash,
       payment_ref: record.paymentRef,
-      expected_settled_count: record.expectedSettledCount.toString(),
+      expected_settled_count: Number(record.expectedSettledCount),
     });
 
     const after = await this.status(record.relationshipId);
@@ -159,7 +162,7 @@ export class CoinContractClient {
 
   /** `revoke` — owner only, and the one the watcher calls. */
   async revoke(id: bigint): Promise<{ readonly transactionHash: string }> {
-    const hash = await this.send("revoke", { id: id.toString() });
+    const hash = await this.send("revoke", { id: Number(id) });
     const after = await this.status(id);
     if (after !== null && after.state !== "Revoked") {
       throw new CoinContractError(`revoke did not take effect: relationship ${id} is ${after.state}`);
@@ -169,7 +172,7 @@ export class CoinContractClient {
 
   /** `renew` — owner, or the renewer the owner named. */
   async renew(id: bigint, leaseSeconds: number): Promise<{ readonly transactionHash: string }> {
-    const hash = await this.send("renew", { id: id.toString(), lease_seconds: leaseSeconds });
+    const hash = await this.send("renew", { id: Number(id), lease_seconds: leaseSeconds });
     return { transactionHash: hash };
   }
 

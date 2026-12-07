@@ -8,7 +8,7 @@
 
 import { execSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { cpSync, mkdirSync, rmSync, existsSync } from "node:fs";
+import { cpSync, mkdirSync, rmSync, existsSync, readdirSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -64,5 +64,30 @@ const cedar = resolve(
 if (!existsSync(cedar)) throw new Error(`cedar wasm not found at ${cedar}`);
 cpSync(cedar, resolve(REPO, "api", "cedar_wasm_bg.wasm"));
 console.log("copied cedar_wasm_bg.wasm beside the function");
+
+// Concordium's SDK does the same thing: @concordium/rust-bindings loads
+// index_bg.wasm with `path.join(__dirname, ...)`, and after bundling
+// __dirname is api/, so the file has to be there too. The name is fixed by
+// wasm-bindgen, which is why it is not namespaced like Cedar's.
+//
+// Finding it is worse than Cedar's case. rust-bindings is a transitive
+// dependency, so pnpm links it nowhere near the root, and the store directory
+// that holds it carries a dependency-graph hash in its name — stable for a
+// given lockfile, not something to hard-code. Its "exports" map also hides
+// the file, so require.resolve is no help either.
+//
+// So the store is read: pnpm names each directory `<package>@<version>`,
+// possibly with that hash suffix, and the package sits underneath unchanged.
+const store = resolve(REPO, "node_modules/.pnpm");
+const dir = readdirSync(store).find((name) => name.startsWith("@concordium+rust-bindings@"));
+if (dir === undefined) throw new Error(`no @concordium/rust-bindings under ${store}`);
+const bindings = resolve(
+  store,
+  dir,
+  "node_modules/@concordium/rust-bindings/lib/dapp/node/cjs/index_bg.wasm",
+);
+if (!existsSync(bindings)) throw new Error(`concordium wasm not found at ${bindings}`);
+cpSync(bindings, resolve(REPO, "api", "index_bg.wasm"));
+console.log("copied index_bg.wasm beside the function");
 
 console.log(`site assembled in ${OUT}`);

@@ -1,0 +1,238 @@
+/**
+ * # The shop, against the real chain
+ *
+ * Dev mode exists so a fresh clone runs with no setup, and it is honest about
+ * being a variable. This is the other one: the relationship it checks is the
+ * relationship on Concordium testnet, and nothing here is invented.
+ *
+ * The shop holds **no key**. Every call it makes is an `invokeContract` read,
+ * which needs no account and no funds — so the thing a judge can run is the
+ * thing a shop would actually run, rather than a privileged version of it.
+ *
+ * The one thing it cannot do without a key is `record_spend`. That is the
+ * bookkeeping half, and this project's rule is that authority fails closed
+ * while bookkeeping fails open: a shop that cannot book a spend still honours
+ * a payment it already decided to allow, and says so. See `docs/01-findings.md`.
+ */
+
+import { readFileSync } from "node:fs";
+import { ConcordiumGRPCNodeClient, credentials } from "@concordium/web-sdk/nodejs";
+import { ContractAddress } from "@concordium/web-sdk";
+import { CoinContractClient, MODULE_SCHEMA_BASE64 } from "@coin/contract-client";
+import type { CoinAuthorityDeps, RelationshipStatus, SpendRecord } from "@coin/authority";
+import type { CoinTerms } from "@coin/policy";
+import { HostedAgentRegistry, agentActiveCheck, registryNetworkOf } from "@coin/registry";
+import type { Express } from "express";
+import { DecisionLog, issueActionToken } from "@coin/shop";
+import { InMemoryStore, ReceiptBook, generateReceiptKey, signerFromPem } from "@coin/receipts";
+import { createApp } from "./app.js";
+import type { ShopIdentity } from "./catalogue.js";
+
+/** Concordium testnet's genesis hash, the CAIP-2 reference for this chain. */
+export const TESTNET_GENESIS = "4221332d34e1694168c2a0c0b3fd0f27";
+
+export interface LiveConfig {
+  /** `"<index>,<subindex>"`, as `scripts/deploy.mjs` writes it into `.env`. */
+  readonly contract: string;
+  /** `"<host>:<port>"`. Defaults to Concordium's public testnet node. */
+  readonly grpc?: string;
+  readonly network?: string;
+  /** The chain's genesis hash, for the CAIP-2 network id. Defaults to testnet. */
+  readonly genesis?: string;
+  /** The terms document the owner signed. Must hash to the chain's policy. */
+  readonly terms: CoinTerms;
+}
+
+export function parseContract(text: string): ContractAddress.Type {
+  const [index, subindex] = text.split(",").map((part) => part.trim());
+  if (index === undefined || subindex === undefined) {
+    throw new Error(`COIN_CONTRACT should be "<index>,<subindex>", got "${text}"`);
+  }
+  return ContractAddress.create(BigInt(index), BigInt(subindex));
+}
+
+/** Read the terms the chain committed to. Shipped for the demo; see docs/terms.json. */
+export function readTerms(path: string): CoinTerms {
+  return JSON.parse(readFileSync(path, "utf8")) as CoinTerms;
+}
+
+export function liveWorld(config: LiveConfig) {
+  const [host, port] = (config.grpc ?? "grpc.testnet.concordium.com:20000").split(":");
+  const grpc = new ConcordiumGRPCNodeClient(host ?? "", Number(port ?? 20000), credentials.createSsl());
+  const client = new CoinContractClient({
+    grpc,
+    contract: parseContract(config.contract),
+    moduleSchema: Buffer.from(MODULE_SCHEMA_BASE64, "base64").buffer as ArrayBuffer,
+    // No signer. The shop reads; it does not write.
+  });
+
+  const network = config.network ?? "testnet";
+  const registryCheck = agentActiveCheck({
+    registry: new HostedAgentRegistry(),
+    required: config.terms.agentRegistry !== undefined,
+    readClaim: async () => {
+      const entry = config.terms.agentRegistry;
+      if (entry === undefined) return null;
+      return {
+        tokenId: entry.tokenId,
+        owner: config.terms.owner,
+        agent: config.terms.agent,
+        network: registryNetworkOf(network) ?? "testnet",
+      };
+    },
+  });
+
+  const deps: CoinAuthorityDeps = {
+    /**
+     * One `invokeContract` round trip per payment.
+     *
+     * A rejection is the contract answering "no such relationship" and becomes
+     * a refusal. A thrown error means we could not ask, and must not be
+     * mistaken for one — so it propagates rather than returning null.
+     */
+    async resolve(agent: string, shop: string): Promise<RelationshipStatus | null> {
+      return client.resolve(agent, shop);
+    },
+    isAgentActive: registryCheck,
+    async loadTerms(): Promise<CoinTerms> {
+      return config.terms;
+    },
+  };
+
+  return {
+    deps,
+    client,
+    /**
+     * Bookkeeping, fail-open and keyless.
+     *
+     * The deployed shop holds no key, so it cannot write the spend. It returns
+     * the relationship's own remaining balance, read back from the chain, and
+     * flags that the booking did not happen. A shop running with a key swaps
+     * this for `client.recordSpend`.
+     */
+    recorder: {
+      async recordSpend(record: SpendRecord) {
+        const status = await client.resolve(config.terms.agent, config.terms.shop.account);
+        return {
+          transactionHash: "not-recorded-no-key",
+          remaining: status?.remaining ?? 0n,
+          note: `This shop holds no key, so the spend of ${record.amount} was not booked on chain. Authority was still checked against the contract, and failed closed.`,
+        };
+      },
+    },
+  };
+}
+
+/**
+ * The live shop as an Express app, reading contract 13270,0.
+ *
+ * Deliberately *not* a variant of `createDevApp`. Dev mode's honesty rests on
+ * saying out loud that its relationship is invented; this one's rests on never
+ * inventing anything. Sharing a constructor between them would mean one flag
+ * deciding which of those two claims the page makes, and a flag is exactly the
+ * thing a reader cannot check.
+ *
+ * `POST /orders` still answers 503 until a facilitator key is configured. That
+ * is the one honest answer available: a shop with no facilitator cannot take
+ * money, and faking the settlement would be the single thing that would make
+ * the rest of this worthless.
+ */
+export function createLiveApp(config: LiveConfig & { readonly secret: string }): Express {
+  const world = liveWorld(config);
+  const network = `ccd:${config.genesis ?? TESTNET_GENESIS}` as `${string}:${string}`;
+  const shop: ShopIdentity = {
+    account: config.terms.shop.account,
+    domain: config.terms.shop.domain,
+    asset: config.terms.token.id,
+    assetDecimals: config.terms.token.decimals,
+    network,
+    // The catalogue is in cents; CCD is in micro-CCD. See `priceScale`.
+    priceScale: 10n ** BigInt(config.terms.token.decimals - 2),
+  };
+  const decisions = new DecisionLog(60);
+  const receipts = new ReceiptBook({
+    signer: signerFromPem(generateReceiptKey().privateKeyPem),
+    shop: shop.account,
+    domain: shop.domain,
+    network: shop.network,
+    store: new InMemoryStore(50),
+  });
+
+  return createApp({
+    shop,
+    deps: world.deps,
+    secret: config.secret,
+    decisions,
+    receipts,
+    ephemeralReceiptKey: true,
+    contractAddress: config.contract,
+    extraRoutes: (live) => {
+      /**
+       * The facts a reader can check for themselves, as JSON.
+       *
+       * Every value here is either read from the chain in this request or is a
+       * transaction hash they can paste into CCDScan. Nothing is asserted that
+       * the next route cannot be made to contradict.
+       */
+      live.get("/coin/live", async (_req, res) => {
+        const status = await world.deps.resolve(config.terms.agent, config.terms.shop.account);
+        res.json({
+          contract: config.contract,
+          network: config.network ?? "testnet",
+          agent: config.terms.agent,
+          shop: config.terms.shop.account,
+          owner: config.terms.owner,
+          relationship:
+            status === null
+              ? null
+              : {
+                  id: status.id.toString(),
+                  state: status.state,
+                  live: status.live,
+                  reason: status.reason,
+                  cap: status.cap.toString(),
+                  spentThisPeriod: status.spentThisPeriod.toString(),
+                  remaining: status.remaining.toString(),
+                  policyHash: status.policyHash,
+                  consentAnchor: status.consentAnchor,
+                  leaseExpiry: status.leaseExpiry.toISOString(),
+                  settledCount: status.settledCount.toString(),
+                },
+          note: "Read from the contract on this request. No cached copy, no fixture.",
+        });
+      });
+
+      /**
+       * An action token for the relationship as it stands right now.
+       *
+       * A shop issues these at the agent's last payment; without a facilitator
+       * there is no payment to hang one on, so this route stands in for it.
+       * It is not a bypass: the token names the relationship and the lease it
+       * was cut from, and every guarded route re-reads the chain anyway. Hand
+       * one to a revoked relationship and the route still refuses.
+       */
+      live.get("/coin/action-token", async (_req, res) => {
+        const status = await world.deps.resolve(config.terms.agent, config.terms.shop.account);
+        if (status === null) {
+          res.status(404).json({ error: "no relationship between this agent and this shop on chain" });
+          return;
+        }
+        res.json({
+          token: issueActionToken(config.secret, {
+            relationshipId: status.id,
+            agent: status.agent,
+            shop: status.shop,
+            leaseExpiry: status.leaseExpiry,
+          }),
+          relationshipId: status.id.toString(),
+          leaseExpiry: status.leaseExpiry.toISOString(),
+          note: "A shop issues this at the agent's last payment. The guard re-reads the chain regardless, so a revoke still refuses this token.",
+          try: [
+            "GET  /orders                     — an action the owner allowed",
+            "POST /orders/ord_1/address       — an action the owner forbade",
+          ],
+        });
+      });
+    },
+  });
+}

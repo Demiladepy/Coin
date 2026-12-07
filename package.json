@@ -10,6 +10,7 @@
   },
   "devDependencies": {
     "@coin/consent": "workspace:*",
+    "@coin/policy": "workspace:*",
     "@coin/registry": "workspace:*",
     "@concordium/web-sdk": "12.1.0",
     "@types/node": "^22",

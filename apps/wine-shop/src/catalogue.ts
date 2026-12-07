@@ -49,6 +49,26 @@ export interface ShopIdentity {
    */
   readonly assetDecimals: number;
   readonly network: `${string}:${string}`;
+  /**
+   * Multiplier from the catalogue's base units to this asset's base units.
+   *
+   * The catalogue is priced in cents, because that is what a wine shop's
+   * prices are. Dev mode's asset is a two-decimal EURR, so the scale is 1.
+   * Live mode is denominated in CCD, which has six, so a EUR 18.00 bottle has
+   * to become 18_000_000 micro-CCD or every price would read as a rounding
+   * error against a 60 CCD cap — and the cellar lot, the item whose whole job
+   * is to exceed the cap, would sit comfortably inside it.
+   *
+   * Carried on the identity rather than baked into the catalogue so the same
+   * item list serves both, and so the scale is visible at the one place that
+   * knows which asset is being charged.
+   */
+  readonly priceScale?: bigint;
+}
+
+/** An item's price in the shop asset's own base units. */
+export function priceOf(item: Item, shop: ShopIdentity): bigint {
+  return item.price * (shop.priceScale ?? 1n);
 }
 
 /**
@@ -68,7 +88,7 @@ export function buildPaymentOption(shop: ShopIdentity, item: Item): PaymentOptio
     // An exact amount in base units, not a fiat price: the cap on chain is
     // denominated in the same token, so converting through a rate would make
     // the budget drift against the terms the owner agreed to.
-    price: { asset: shop.asset, amount: item.price.toString() },
+    price: { asset: shop.asset, amount: priceOf(item, shop).toString() },
     maxTimeoutSeconds: 15,
     extra: {
       // What Coin's tenth rule evaluates the policy against. Shop-asserted,

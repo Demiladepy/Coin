@@ -1,5 +1,5 @@
 import type { CoinDecision } from "@coin/shop";
-import { CATALOGUE, type Item, type ShopIdentity } from "./catalogue.js";
+import { CATALOGUE, type Item, type ShopIdentity, priceOf } from "./catalogue.js";
 
 /**
  * # The shop's face
@@ -147,7 +147,7 @@ function renderItem(item: Item, shop: ShopIdentity): string {
     <p class="group__name">${esc(item.name)}</p>
     <p class="group__sku mono">${esc(item.sku)} · ${esc(item.category)}</p>
   </div>
-  <span class="group__price num">${esc(amountWords(item.price, shop))}</span>
+  <span class="group__price num">${esc(amountWords(priceOf(item, shop), shop))}</span>
 </div>`;
 }
 

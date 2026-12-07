@@ -12,11 +12,13 @@
   "dependencies": {
     "@coin/authority": "workspace:*",
     "@coin/consent": "workspace:*",
+    "@coin/contract-client": "workspace:*",
     "@coin/policy": "workspace:*",
     "@coin/receipts": "workspace:*",
     "@coin/registry": "workspace:*",
     "@coin/reputation": "workspace:*",
     "@coin/shop": "workspace:*",
+    "@concordium/web-sdk": "12.1.0",
     "@x402/concordium": "2.32.0",
     "@x402/core": "2.32.0",
     "@x402/express": "2.32.0",

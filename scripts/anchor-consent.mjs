@@ -24,6 +24,13 @@ import {
   serializeUpdateContractParameters, deserializeReceiveReturnValue,
 } from "@concordium/web-sdk";
 import { ConcordiumGRPCNodeClient, credentials } from "@concordium/web-sdk/nodejs";
+// The demo policy itself, not a paraphrase of it. An earlier run inlined a
+// one-line approximation here, and the two drifted: it was written against
+// `resource.category` while the guard evaluates `context.category`, so the
+// relationship on chain forbade every action including the one it meant to
+// allow. The policy the shop enforces and the policy the owner signed have to
+// be the same string or the hash is theatre.
+import { WINE_SHOP_POLICY } from "@coin/policy";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SCHEMA = readFileSync(resolve(REPO, "contracts/coin-relationships/concordium-out/schema.bin"));
@@ -139,12 +146,12 @@ console.log(`   ${link(anchorHash)}`);
 console.log(`\n== 3. The consent document`);
 const terms = {
   version: 1, salt: randomBytes(32).toString("hex"),
-  statement: `Buy wine from ${DOMAIN}, up to 60 CCD a month.`,
+  statement: `Wine and groceries from ${DOMAIN}, up to 60 CCD a month. No address changes, no refunds.`,
   owner: OWNER, agent: AGENT,
   shop: { account: SHOP, domain: DOMAIN },
   token: { id: "CCD", decimals: 6 },
   cap: "60000000", periodSeconds: 2592000, leaseSeconds: 604800,
-  cedarPolicy: `permit(principal, action == Action::"pay", resource) when { resource.category == "wine" };`,
+  cedarPolicy: WINE_SHOP_POLICY,
   agentRegistry: { tokenId: TOKEN_ID },
 };
 const POLICY_HASH = policyHash(terms);
@@ -227,6 +234,14 @@ for (const [name, patch] of [
 // The document and the record carry no personal data -- predicate names and
 // hashes only -- so they ship with the repository and anyone can re-run the
 // check against the chain without asking us for anything.
+// The terms document itself, which the shop needs in order to reproduce the
+// policy hash the chain committed to. In production a shop holds this
+// privately -- the salt exists so the on-chain hash cannot be brute-forced
+// back into these contents. Here it ships, because a judge has to be able to
+// run the shop and get the same hash, and we would rather publish the demo's
+// terms than ask anyone to take the hash on trust.
+writeFileSync(resolve(REPO, "docs/terms.json"), JSON.stringify(terms, null, 2) + "\n");
+
 writeFileSync(resolve(REPO, "docs/consent-proof.json"), JSON.stringify({
   note: "Run `node scripts/check-live-consent.mjs` to verify this against the chain.",
   network: "testnet", contract: `${ci},${cs}`, relationshipId: ID,

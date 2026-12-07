@@ -2,25 +2,25 @@
   "note": "Run `node scripts/check-live-consent.mjs` to verify this against the chain.",
   "network": "testnet",
   "contract": "13270,0",
-  "relationshipId": 3,
-  "anchoredConsentHash": "23789440098a8b2b1f23ca7d24539b055189f6506937cd91ea12fd8fc05e7a9c",
+  "relationshipId": 5,
+  "anchoredConsentHash": "4916c62b1ef1660c623b11659f975deba68a2a13a22f5cd1624e87017f5cfdaf",
   "consent": {
     "version": 1,
-    "statement": "Buy wine from vinoteca.example, up to 60 CCD a month.",
+    "statement": "Wine and groceries from vinoteca.example, up to 60 CCD a month. No address changes, no refunds.",
     "owner": "4keU5xbgWdA6QdTsTBAUPV48cVgFjtmJJf8ujmJb32e2K7Xk6Y",
     "agent": "3buWsU2Sg83ouiiod9v6hhbpmnAGwUBZ7EtcMMeCHLNyJKaxwN",
     "shop": "35P5nr88KTfAhVUatdS9SNVvxcDWibDFD4vLDAbF4rJzS9qybC",
-    "policyHash": "506c0d95fba8488c8b6aa68b4d90989fda7f95d7cc341031ad0fa18c854bc60e",
-    "agreedAt": "2026-12-06T21:32:27.957Z",
+    "policyHash": "48bf7e01302cc06f92b8d483e6d90552e0a9d6c5c24294d87889b18f84ae3100",
+    "agreedAt": "2026-12-07T14:18:23.866Z",
     "verification": {
-      "anchor": "a46a5c83e0fa0629537c4ea2c1467ed1f354d891e4af4bd7460ee9e02599c144",
-      "recordHash": "905bc310d604bf3f3ff52d7be65c635e670c3be60942c8d19b331eaa3118aba1",
+      "anchor": "575c4c655c4d867b0f6a27c8d9138ea9c67ca7b5fd088fd63cf4d610e07052aa",
+      "recordHash": "0339d26eb3418fde3d877801151d5a0bfb8ce0cfb32679560bb74fc926f68e27",
       "verifier": "35P5nr88KTfAhVUatdS9SNVvxcDWibDFD4vLDAbF4rJzS9qybC"
     }
   },
   "record": {
     "version": 1,
-    "session": "bd22d37ae60256578d50c1195664713b",
+    "session": "39762ebd31ca62c5405f958cdb76c8d1",
     "subject": "4keU5xbgWdA6QdTsTBAUPV48cVgFjtmJJf8ujmJb32e2K7Xk6Y",
     "verifier": "35P5nr88KTfAhVUatdS9SNVvxcDWibDFD4vLDAbF4rJzS9qybC",
     "network": "ccd:4221332d34e1694168c2a0c0b3fd0f27",
@@ -29,6 +29,6 @@
       "residence:eu",
       "sanctions:clear"
     ],
-    "provedAt": "2026-12-06T21:32:21.030Z"
+    "provedAt": "2026-12-07T14:18:17.191Z"
   }
 }

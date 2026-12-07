@@ -11,6 +11,9 @@ importers:
       '@coin/consent':
         specifier: workspace:*
         version: link:packages/consent
+      '@coin/policy':
+        specifier: workspace:*
+        version: link:packages/policy
       '@coin/registry':
         specifier: workspace:*
         version: link:packages/registry
@@ -129,6 +132,9 @@ importers:
       '@coin/consent':
         specifier: workspace:*
         version: link:../../packages/consent
+      '@coin/contract-client':
+        specifier: workspace:*
+        version: link:../../packages/contract-client
       '@coin/policy':
         specifier: workspace:*
         version: link:../../packages/policy
@@ -144,6 +150,9 @@ importers:
       '@coin/shop':
         specifier: workspace:*
         version: link:../../packages/shop
+      '@concordium/web-sdk':
+        specifier: 12.1.0
+        version: 12.1.0(@protobuf-ts/runtime-rpc@2.11.1)(cbor2@1.12.0)
       '@x402/concordium':
         specifier: 2.32.0
         version: 2.32.0(@protobuf-ts/runtime-rpc@2.11.1)(cbor2@1.12.0)

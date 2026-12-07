@@ -6,7 +6,7 @@ import { DID_PATH, didWebDocument, didWebKid } from "@coin/receipts";
 import type { PublicKeyJwk, ReceiptBook } from "@coin/receipts";
 import { PinnedKeyDirectory, assess } from "@coin/reputation";
 import { DecisionLog, coinGuard, type MinimalRequest, type MinimalResponse } from "@coin/shop";
-import { CATALOGUE, type ShopIdentity, buildPaymentOption, findItem } from "./catalogue.js";
+import { CATALOGUE, type ShopIdentity, buildPaymentOption, findItem, priceOf } from "./catalogue.js";
 import { decisionsPayload, renderShopPage } from "./page.js";
 
 export interface WineShopConfig {
@@ -242,7 +242,7 @@ export function createApp(config: WineShopConfig): Express {
         sku: i.sku,
         name: i.name,
         category: i.category,
-        price: i.price.toString(),
+        price: priceOf(i, config.shop).toString(),
       })),
     });
   });
@@ -284,7 +284,7 @@ export function createApp(config: WineShopConfig): Express {
     res.status(201).json({
       ordered: item.sku,
       name: item.name,
-      paid: item.price.toString(),
+      paid: priceOf(item, config.shop).toString(),
       asset: config.shop.asset,
       deliverTo: "the address on the account",
     });
