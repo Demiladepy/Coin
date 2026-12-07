@@ -67,17 +67,25 @@ export function ccdScanContractUrl(contract: string): string {
   );
 }
 
-/** "6 days left", "ran out 2 days ago" — the lease in the words a human uses. */
+/**
+ * "6 days left", "ran out 2 days ago" — the lease in the words a human uses.
+ *
+ * Floored, never rounded, and the owner app's `compactLease` floors too. Six
+ * days and twenty hours is "6 days left" in both places: rounding it up would
+ * overstate a deadline, and worse, would have the shop's page and the owner's
+ * disagree about one relationship in a way a reader would be right to find
+ * suspicious.
+ */
 export function leaseWords(expiry: Date, now: Date = new Date()): string {
   const seconds = Math.round((expiry.getTime() - now.getTime()) / 1000);
   const past = seconds < 0;
   const n = Math.abs(seconds);
   const [value, unit] =
     n < 3600
-      ? [Math.max(1, Math.round(n / 60)), "minute"]
+      ? [Math.max(1, Math.floor(n / 60)), "minute"]
       : n < 86_400
-        ? [Math.round(n / 3600), "hour"]
-        : [Math.round(n / 86_400), "day"];
+        ? [Math.floor(n / 3600), "hour"]
+        : [Math.floor(n / 86_400), "day"];
   const words = `${value} ${unit}${value === 1 ? "" : "s"}`;
   return past ? `ran out ${words} ago` : `${words} left`;
 }

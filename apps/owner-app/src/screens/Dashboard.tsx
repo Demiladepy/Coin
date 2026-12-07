@@ -54,6 +54,52 @@ export function Dashboard({
   const ordered = [...relationships].sort(byUrgency(now));
   const liveOnes = relationships.filter((r) => r.status.live);
   const allowed = totalAllowed(liveOnes);
+  // Standing and ended, split rather than merely sorted. Six rows against one
+  // shop domain with the live one buried among them read as a wall of
+  // failures. Ended relationships are not failures: the contract keeps each
+  // entry, with its reason, precisely so a shop asking about this pair gets an
+  // answer instead of "not found".
+  const standing = ordered.filter((r) => r.status.live || r.status.state === "Pending");
+  const ended = ordered.filter((r) => !r.status.live && r.status.state !== "Pending");
+
+  const row = (relationship: Relationship) => {
+    const view = viewCoin(relationship.status, {
+      now,
+      leaseSeconds: relationship.leaseSeconds,
+      shopDomain: relationship.shopDomain,
+    });
+    return (
+      <button
+        key={String(relationship.status.id)}
+        type="button"
+        className="group__row"
+        onClick={() => onOpen(relationship.status.id)}
+      >
+        <Coin view={view} size={44} />
+        <span className="group__body">
+          <span className="group__title">{relationship.shopDomain}</span>
+          <span className="group__meta">
+            <span className={`dot dot--${view.face}`} />
+            {stateWords(
+              view.face,
+              compactLease(relationship.status.leaseExpiry, now),
+              relationship.status,
+            )}
+          </span>
+        </span>
+        <span className="group__amount num">
+          {/* The unit once, on the quiet line: repeating it on both squeezed
+              the domain into an ellipsis. */}
+          {formatAmount(relationship.status.remaining, relationship.status).replace(
+            ` ${relationship.status.tokenId}`,
+            "",
+          )}
+          <small>of {formatAmount(relationship.status.cap, relationship.status)}</small>
+        </span>
+        <ChevronRight className="chev" />
+      </button>
+    );
+  };
 
   return (
     <>
@@ -113,47 +159,24 @@ export function Dashboard({
               No agent has permission to buy anything yet. Setting one up takes a spending limit, a
               shop, and the shop agreeing to it.
             </p>
+          ) : standing.length === 0 ? (
+            <p className="empty">
+              Nothing is allowed to spend right now. Every relationship below has ended.
+            </p>
           ) : (
-            <div className="group">
-              {ordered.map((relationship) => {
-                const view = viewCoin(relationship.status, {
-                  now,
-                  leaseSeconds: relationship.leaseSeconds,
-                  shopDomain: relationship.shopDomain,
-                });
-                return (
-                  <button
-                    key={String(relationship.status.id)}
-                    type="button"
-                    className="group__row"
-                    onClick={() => onOpen(relationship.status.id)}
-                  >
-                    <Coin view={view} size={44} />
-                    <span className="group__body">
-                      <span className="group__title">{relationship.shopDomain}</span>
-                      <span className="group__meta">
-                        <span className={`dot dot--${view.face}`} />
-                        {stateWords(
-                          view.face,
-                          compactLease(relationship.status.leaseExpiry, now),
-                          relationship.status,
-                        )}
-                      </span>
-                    </span>
-                    <span className="group__amount num">
-                      {/* The unit once, on the quiet line: repeating it on both
-                          squeezed the domain into an ellipsis. */}
-                      {formatAmount(relationship.status.remaining, relationship.status).replace(
-                        ` ${relationship.status.tokenId}`,
-                        "",
-                      )}
-                      <small>of {formatAmount(relationship.status.cap, relationship.status)}</small>
-                    </span>
-                    <ChevronRight className="chev" />
-                  </button>
-                );
-              })}
-            </div>
+            <div className="group">{standing.map(row)}</div>
+          )}
+
+          {ended.length === 0 ? null : (
+            <>
+              <h2 className="listhead">
+                Ended
+                <span className="listhead__note">
+                  kept on chain, with the reason, so a shop asking about this pair gets an answer
+                </span>
+              </h2>
+              <div className="group group--quiet">{ended.map(row)}</div>
+            </>
           )}
         </div>
 
@@ -178,11 +201,7 @@ export function Dashboard({
               className={`btn ${createBlocked === undefined ? "btn--primary" : "btn--quiet"} btn--wide`}
               onClick={onNew}
             >
-              <span>
-                {createBlocked === undefined
-                  ? "Set up a new relationship"
-                  : "Walk the setup anyway"}
-              </span>
+              <span>{createBlocked === undefined ? "Set up a relationship" : "Walk it anyway"}</span>
               <span className="key">N</span>
             </button>
           </div>

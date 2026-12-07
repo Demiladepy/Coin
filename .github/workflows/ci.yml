@@ -1,6 +1,6 @@
 # The test counts in the README, run in public.
 #
-# "612 tests pass" is not a claim a reader can check by reading. This workflow
+# "617 tests pass" is not a claim a reader can check by reading. This workflow
 # exists so the badge on the README points at a run anybody can open, with the
 # count in its log.
 #
@@ -17,7 +17,7 @@ on:
 
 jobs:
   typescript:
-    name: 612 TypeScript tests
+    name: 617 TypeScript tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

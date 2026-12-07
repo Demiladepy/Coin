@@ -269,6 +269,11 @@ describe("the lease, in words", () => {
     expect(leaseWords(new Date("2026-12-08T12:00:00.000Z"), at)).toBe("1 day left");
   });
 
+  it("floors rather than rounds, so it never overstates a deadline", () => {
+    // Six days and twenty hours. The owner app's compactLease says the same.
+    expect(leaseWords(new Date("2026-12-14T08:00:00.000Z"), at)).toBe("6 days left");
+  });
+
   it("drops to hours and then minutes as it gets close", () => {
     expect(leaseWords(new Date("2026-12-07T15:00:00.000Z"), at)).toBe("3 hours left");
     expect(leaseWords(new Date("2026-12-07T12:20:00.000Z"), at)).toBe("20 minutes left");
