@@ -330,6 +330,7 @@ scripts/                        deploy, the live demos, and the keyless verifica
 docs/CLAIMS.md                  every claim, and the artifact that backs it  <- start here
 docs/01-findings.md             30 loopholes, gaps and design questions found while building
 docs/09-mainnet.md              the path from testnet to production
+docs/10-demo-script.md          the demo video, beat by beat
 docs/LIVE.json                  every transaction hash, written by the scripts that sent them
 ```
 
@@ -346,6 +347,8 @@ docs/LIVE.json                  every transaction hash, written by the scripts t
    what it needs from Concordium, and what is still missing.
 4. [`specs/extensions/coin-authority.md`](specs/extensions/coin-authority.md) —
    the extension, written to be opened upstream rather than to be read here.
+5. [`docs/10-demo-script.md`](docs/10-demo-script.md) — the demo, beat by beat,
+   including the questions a judge is most likely to ask and the honest answers.
 
 ---
 
