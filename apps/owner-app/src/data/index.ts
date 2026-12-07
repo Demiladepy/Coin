@@ -21,6 +21,8 @@ export interface Store {
   readonly relationships: readonly Relationship[];
   readonly now: Date;
   readonly source: "demo" | "chain";
+  /** `"<index>,<subindex>"`, or undefined when there is no contract behind this. */
+  readonly contractAddress?: string | undefined;
   /** Why we are on the demo store, when we are. Empty on chain. */
   readonly sourceNote: string;
   readonly wallet: WalletState;
@@ -86,6 +88,7 @@ export function useStore(): Store {
         relationships: chain.relationships,
         now: chain.now,
         source: "chain",
+        contractAddress: `${config.contractIndex},${config.contractSubindex}`,
         sourceNote: "",
         wallet: chain.wallet,
         pending: chain.pending,

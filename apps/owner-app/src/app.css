@@ -843,3 +843,153 @@ button.group__row:hover {
   .pendbar__spin { animation: spin 700ms linear infinite; }
   @keyframes spin { to { transform: rotate(1turn); } }
 }
+
+/* --- the dashboard, given the window ------------------------------------
+   The shell is 34rem because a relationship and the setup flow are one
+   column of decisions, and a column of decisions does not improve at
+   64rem. The list is the one screen that is a dashboard: it was a narrow
+   strip of near-identical rows stranded in the middle of a desktop
+   window, which made six relationships look like a phone screenshot
+   somebody had pasted into a browser. */
+.shell--wide {
+  max-inline-size: 64rem;
+}
+
+/* The band above the list. Structurally the shop's proof strip: labelled
+   monospace key/values with somewhere public to go from the last one. The
+   two sides of one relationship should not look like two products. */
+.band {
+  display: grid;
+  grid-template-columns: 1fr;
+  margin-block: var(--space-6) var(--space-5);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-lg);
+  overflow: clip;
+  background: var(--surface);
+}
+.band__cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border-block-end: 1px solid var(--border);
+  min-inline-size: 0;
+}
+.band__cell:last-child {
+  border-block-end: 0;
+}
+.band__k {
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--ink-faint);
+}
+.band__v {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: var(--text-base);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.band__v small {
+  font-size: var(--text-sm);
+  font-weight: 400;
+  color: var(--ink-muted);
+}
+.band__v a {
+  color: var(--blue);
+  font-weight: 600;
+  text-decoration: none;
+}
+.band__v a:hover {
+  text-decoration: underline;
+}
+
+.split {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-5);
+}
+.split__rail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.rail__card {
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+}
+.rail__card--quiet {
+  background: var(--surface);
+  border-color: transparent;
+}
+.rail__title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-base);
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+.rail__note {
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--ink-muted);
+}
+.rail__card--quiet .rail__note {
+  margin-block-end: var(--space-3);
+}
+.rail__kv {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 0 var(--space-3);
+}
+.rail__k {
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--ink-faint);
+}
+.rail__links {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+}
+.rail__links a {
+  font-size: var(--text-sm);
+  color: var(--blue);
+  text-decoration: none;
+}
+.rail__links a:hover {
+  text-decoration: underline;
+}
+
+/* A button that is still the way forward but is not the loudest thing on
+   the page, because where it leads cannot finish yet. */
+.btn--quiet {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--border-strong);
+}
+.btn--quiet:hover {
+  background: var(--surface-hover);
+}
+
+@media (min-width: 46rem) {
+  .band {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .band__cell {
+    border-block-end: 0;
+    border-inline-end: 1px solid var(--border);
+  }
+  .band__cell:last-child {
+    border-inline-end: 0;
+  }
+  .split {
+    grid-template-columns: minmax(0, 1fr) 18rem;
+    align-items: start;
+  }
+}

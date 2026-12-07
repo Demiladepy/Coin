@@ -24,19 +24,24 @@ export function App() {
   // demo constant would put someone else's account on a consent document.
   const ownerAccount = store.wallet.kind === "connected" ? store.wallet.account : OWNER;
 
+  // Said in one place, so the dashboard warns before the click and the setup
+  // screen explains after it, in the same words.
+  const createBlocked =
+    store.source === "chain"
+      ? "Creating on chain is not wired yet: the relationship commits a consent anchor, and setup has no Verify & Access proof to anchor. Everything above is the real terms document and the real policy."
+      : undefined;
+
   return (
-    <main className="shell">
+    // The list is a dashboard and wants the window; a single relationship and
+    // the setup flow are one column of decisions and read worse stretched.
+    <main className={`shell${route.name === "list" ? " shell--wide" : ""}`}>
       <SourceBar store={store} />
       <PendingBar store={store} />
       {route.name === "new" ? (
         <Setup
           ownerAccount={ownerAccount}
           agentAccount={AGENT}
-          createBlocked={
-            store.source === "chain"
-              ? "Creating on chain is not wired yet: the relationship commits a consent anchor, and setup has no Verify & Access proof to anchor. Everything above is the real terms document and the real policy."
-              : undefined
-          }
+          createBlocked={createBlocked}
           onCancel={() => setRoute({ name: "list" })}
           onCreate={(draft) => {
             const id = store.create(draft);
@@ -60,6 +65,11 @@ export function App() {
           now={store.now}
           onOpen={(id) => setRoute({ name: "one", id })}
           onNew={() => setRoute({ name: "new" })}
+          source={store.source}
+          contractAddress={store.contractAddress}
+          contractUrl={store.explorerInstance()}
+          viewing={store.viewing}
+          createBlocked={createBlocked}
         />
       )}
     </main>

@@ -78487,195 +78487,6 @@ function moduleSchemaBytes() {
   return out.buffer;
 }
 
-// packages/registry/dist/check.js
-function agreesWith(lookup, claim2) {
-  if (lookup === "absent")
-    return "not_registered";
-  if (lookup === "unreachable")
-    return "unreachable";
-  const record2 = lookup;
-  if (record2.network !== claim2.network)
-    return "wrong_network";
-  if (record2.status !== "Active")
-    return "revoked";
-  if (record2.owner !== claim2.owner)
-    return "wrong_owner";
-  if (record2.wallet === null)
-    return "wallet_unset";
-  if (record2.wallet !== claim2.agent)
-    return "wrong_wallet";
-  return null;
-}
-var REGISTRY_MESSAGES = {
-  not_registered: "this agent has no entry in the Concordium Agent Registry",
-  revoked: "this agent's registry entry has been revoked",
-  wrong_owner: "the registry names a different owner than this relationship does",
-  wrong_wallet: "the registry routes this agent's payments to a different account",
-  wallet_unset: "this agent's registry entry has no payment wallet set",
-  wrong_network: "the registry entry was read from a different network",
-  unreachable: "the Concordium Agent Registry could not be reached"
-};
-
-// packages/registry/dist/gate.js
-function agentActiveCheck(options) {
-  return async (agent, relationshipId) => {
-    const claim2 = await options.readClaim(agent, relationshipId);
-    if (claim2 === null) {
-      if (options.required) {
-        options.onRefusal?.("not_registered", relationshipId);
-        return false;
-      }
-      return true;
-    }
-    if (claim2.agent !== agent) {
-      options.onRefusal?.("wrong_wallet", relationshipId);
-      return false;
-    }
-    const refusal = agreesWith(await options.registry.lookup(claim2.tokenId, claim2.network), claim2);
-    if (refusal !== null) {
-      options.onRefusal?.(refusal, relationshipId);
-      return false;
-    }
-    return true;
-  };
-}
-
-// packages/registry/dist/caip.js
-var CAIP2_REFERENCE = {
-  mainnet: "9dd9ca4d19e9393877d2c44b70f89acb",
-  testnet: "4221332d34e1694168c2a0c0b3fd0f27",
-  // A devnet's genesis is per-deployment, so there is no constant to state.
-  devnet: null
-};
-function registryNetworkOf(caip2) {
-  const [namespace, reference] = caip2.split(":");
-  if (namespace !== "ccd" || reference === void 0)
-    return null;
-  for (const network of ["mainnet", "testnet"]) {
-    if (CAIP2_REFERENCE[network] === reference)
-      return network;
-  }
-  return null;
-}
-
-// packages/registry/dist/service.js
-var HOSTED_SERVICE = "https://agent-registry-mcp.concordium.com";
-var HostedAgentRegistry = class {
-  options;
-  cache = /* @__PURE__ */ new Map();
-  constructor(options = {}) {
-    this.options = options;
-  }
-  async lookup(tokenId, network) {
-    if (!/^[0-9]{1,20}$/.test(tokenId))
-      return "absent";
-    const now = this.options.now?.() ?? Date.now();
-    const key = `${network}:${tokenId}`;
-    const held = this.cache.get(key);
-    if (held !== void 0 && now - held.at < (this.options.cacheMs ?? 6e4)) {
-      return held.value;
-    }
-    const value = await this.read(tokenId, network);
-    if (value !== "unreachable")
-      this.cache.set(key, { at: now, value });
-    return value;
-  }
-  async read(tokenId, network) {
-    const get = this.options.fetch ?? globalThis.fetch;
-    if (get === void 0)
-      return "unreachable";
-    const service = this.options.service ?? HOSTED_SERVICE;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.options.timeoutMs ?? 5e3);
-    try {
-      const response = await get(`${service}/mcp`, {
-        method: "POST",
-        signal: controller.signal,
-        headers: {
-          "content-type": "application/json",
-          accept: "application/json, text/event-stream"
-        },
-        body: JSON.stringify({
-          jsonrpc: "2.0",
-          id: 1,
-          method: "tools/call",
-          params: { name: "agent_of", arguments: { token_id: tokenId, network } }
-        })
-      });
-      if (!response.ok)
-        return "unreachable";
-      return readToolResult(await response.json(), network);
-    } catch {
-      return "unreachable";
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-};
-function readToolResult(body, network) {
-  if (!isRecord(body))
-    return "unreachable";
-  if ("error" in body)
-    return "unreachable";
-  const result = body["result"];
-  if (!isRecord(result))
-    return "unreachable";
-  if (result["isError"] === true)
-    return "unreachable";
-  const content = result["content"];
-  if (!Array.isArray(content) || content.length === 0)
-    return "unreachable";
-  const first = content[0];
-  if (!isRecord(first) || typeof first["text"] !== "string")
-    return "unreachable";
-  let payload;
-  try {
-    payload = JSON.parse(first["text"]);
-  } catch {
-    return "unreachable";
-  }
-  if (payload === null)
-    return "absent";
-  return readRecord(payload, network);
-}
-function readRecord(payload, network) {
-  if (!isRecord(payload))
-    return "unreachable";
-  const status = payload["status"];
-  if (status !== "Active" && status !== "Revoked")
-    return "unreachable";
-  const tokenAddress = payload["token_address"];
-  const owner = payload["owner_account"];
-  if (typeof tokenAddress !== "string" || typeof owner !== "string")
-    return "unreachable";
-  const tokenId = payload["token_id"];
-  if (typeof tokenId !== "string" && typeof tokenId !== "number")
-    return "unreachable";
-  return {
-    network,
-    tokenAddress,
-    tokenId: String(tokenId),
-    owner,
-    wallet: optionalString(payload["agent_wallet"]),
-    status,
-    cardUrl: optionalString(payload["agent_uri"]),
-    cardHash: optionalHex(payload["metadata_hash_hex"]),
-    registeredAt: optionalString(payload["registered_at"])
-  };
-}
-function optionalString(value) {
-  return typeof value === "string" && value.length > 0 ? value : null;
-}
-function optionalHex(value) {
-  return typeof value === "string" && /^[0-9a-fA-F]{64}$/.test(value) ? value.toLowerCase() : null;
-}
-function isRecord(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-// packages/consent/dist/record.js
-var import_node_crypto2 = require("node:crypto");
-
 // packages/policy/dist/terms.js
 var import_node_crypto = require("node:crypto");
 var TermsError = class extends Error {
@@ -78865,7 +78676,208 @@ var ACTIONS = {
   changePaymentMethod: "changePaymentMethod"
 };
 
+// packages/authority/dist/format.js
+function formatAmount(amount, token) {
+  const { decimals, tokenId } = token;
+  const negative = amount < 0n;
+  const value = negative ? -amount : amount;
+  const body = (() => {
+    if (decimals === 0)
+      return value.toString();
+    const s3 = value.toString().padStart(decimals + 1, "0");
+    return `${s3.slice(0, s3.length - decimals)}.${s3.slice(s3.length - decimals)}`;
+  })();
+  return `${negative ? "-" : ""}${body} ${tokenId}`;
+}
+
+// packages/registry/dist/check.js
+function agreesWith(lookup, claim2) {
+  if (lookup === "absent")
+    return "not_registered";
+  if (lookup === "unreachable")
+    return "unreachable";
+  const record2 = lookup;
+  if (record2.network !== claim2.network)
+    return "wrong_network";
+  if (record2.status !== "Active")
+    return "revoked";
+  if (record2.owner !== claim2.owner)
+    return "wrong_owner";
+  if (record2.wallet === null)
+    return "wallet_unset";
+  if (record2.wallet !== claim2.agent)
+    return "wrong_wallet";
+  return null;
+}
+var REGISTRY_MESSAGES = {
+  not_registered: "this agent has no entry in the Concordium Agent Registry",
+  revoked: "this agent's registry entry has been revoked",
+  wrong_owner: "the registry names a different owner than this relationship does",
+  wrong_wallet: "the registry routes this agent's payments to a different account",
+  wallet_unset: "this agent's registry entry has no payment wallet set",
+  wrong_network: "the registry entry was read from a different network",
+  unreachable: "the Concordium Agent Registry could not be reached"
+};
+
+// packages/registry/dist/gate.js
+function agentActiveCheck(options) {
+  return async (agent, relationshipId) => {
+    const claim2 = await options.readClaim(agent, relationshipId);
+    if (claim2 === null) {
+      if (options.required) {
+        options.onRefusal?.("not_registered", relationshipId);
+        return false;
+      }
+      return true;
+    }
+    if (claim2.agent !== agent) {
+      options.onRefusal?.("wrong_wallet", relationshipId);
+      return false;
+    }
+    const refusal = agreesWith(await options.registry.lookup(claim2.tokenId, claim2.network), claim2);
+    if (refusal !== null) {
+      options.onRefusal?.(refusal, relationshipId);
+      return false;
+    }
+    return true;
+  };
+}
+
+// packages/registry/dist/caip.js
+var CAIP2_REFERENCE = {
+  mainnet: "9dd9ca4d19e9393877d2c44b70f89acb",
+  testnet: "4221332d34e1694168c2a0c0b3fd0f27",
+  // A devnet's genesis is per-deployment, so there is no constant to state.
+  devnet: null
+};
+function registryNetworkOf(caip2) {
+  const [namespace, reference] = caip2.split(":");
+  if (namespace !== "ccd" || reference === void 0)
+    return null;
+  for (const network of ["mainnet", "testnet"]) {
+    if (CAIP2_REFERENCE[network] === reference)
+      return network;
+  }
+  return null;
+}
+
+// packages/registry/dist/service.js
+var HOSTED_SERVICE = "https://agent-registry-mcp.concordium.com";
+var HostedAgentRegistry = class {
+  options;
+  cache = /* @__PURE__ */ new Map();
+  constructor(options = {}) {
+    this.options = options;
+  }
+  async lookup(tokenId, network) {
+    if (!/^[0-9]{1,20}$/.test(tokenId))
+      return "absent";
+    const now = this.options.now?.() ?? Date.now();
+    const key = `${network}:${tokenId}`;
+    const held = this.cache.get(key);
+    if (held !== void 0 && now - held.at < (this.options.cacheMs ?? 6e4)) {
+      return held.value;
+    }
+    const value = await this.read(tokenId, network);
+    if (value !== "unreachable")
+      this.cache.set(key, { at: now, value });
+    return value;
+  }
+  async read(tokenId, network) {
+    const get = this.options.fetch ?? globalThis.fetch;
+    if (get === void 0)
+      return "unreachable";
+    const service = this.options.service ?? HOSTED_SERVICE;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.options.timeoutMs ?? 5e3);
+    try {
+      const response = await get(`${service}/mcp`, {
+        method: "POST",
+        signal: controller.signal,
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream"
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name: "agent_of", arguments: { token_id: tokenId, network } }
+        })
+      });
+      if (!response.ok)
+        return "unreachable";
+      return readToolResult(await response.json(), network);
+    } catch {
+      return "unreachable";
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+};
+function readToolResult(body, network) {
+  if (!isRecord(body))
+    return "unreachable";
+  if ("error" in body)
+    return "unreachable";
+  const result = body["result"];
+  if (!isRecord(result))
+    return "unreachable";
+  if (result["isError"] === true)
+    return "unreachable";
+  const content = result["content"];
+  if (!Array.isArray(content) || content.length === 0)
+    return "unreachable";
+  const first = content[0];
+  if (!isRecord(first) || typeof first["text"] !== "string")
+    return "unreachable";
+  let payload;
+  try {
+    payload = JSON.parse(first["text"]);
+  } catch {
+    return "unreachable";
+  }
+  if (payload === null)
+    return "absent";
+  return readRecord(payload, network);
+}
+function readRecord(payload, network) {
+  if (!isRecord(payload))
+    return "unreachable";
+  const status = payload["status"];
+  if (status !== "Active" && status !== "Revoked")
+    return "unreachable";
+  const tokenAddress = payload["token_address"];
+  const owner = payload["owner_account"];
+  if (typeof tokenAddress !== "string" || typeof owner !== "string")
+    return "unreachable";
+  const tokenId = payload["token_id"];
+  if (typeof tokenId !== "string" && typeof tokenId !== "number")
+    return "unreachable";
+  return {
+    network,
+    tokenAddress,
+    tokenId: String(tokenId),
+    owner,
+    wallet: optionalString(payload["agent_wallet"]),
+    status,
+    cardUrl: optionalString(payload["agent_uri"]),
+    cardHash: optionalHex(payload["metadata_hash_hex"]),
+    registeredAt: optionalString(payload["registered_at"])
+  };
+}
+function optionalString(value) {
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
+function optionalHex(value) {
+  return typeof value === "string" && /^[0-9a-fA-F]{64}$/.test(value) ? value.toLowerCase() : null;
+}
+function isRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 // packages/consent/dist/record.js
+var import_node_crypto2 = require("node:crypto");
 var HEX642 = /^[0-9a-f]{64}$/;
 function recordHash(record2) {
   return (0, import_node_crypto2.createHash)("sha256").update(canonicalJson(record2), "utf8").digest("hex");
@@ -99006,20 +99018,6 @@ var supportedResponseSchema = external_exports.object({
   signers: external_exports.record(external_exports.string(), external_exports.array(external_exports.string())).default({})
 });
 
-// packages/authority/dist/format.js
-function formatAmount(amount, token) {
-  const { decimals, tokenId } = token;
-  const negative = amount < 0n;
-  const value = negative ? -amount : amount;
-  const body = (() => {
-    if (decimals === 0)
-      return value.toString();
-    const s3 = value.toString().padStart(decimals + 1, "0");
-    return `${s3.slice(0, s3.length - decimals)}.${s3.slice(s3.length - decimals)}`;
-  })();
-  return `${negative ? "-" : ""}${body} ${tokenId}`;
-}
-
 // packages/receipts/dist/canonical.js
 var CanonicalError = class extends Error {
 };
@@ -100194,13 +100192,9 @@ function renderShopPage(model) {
       here. This shop asks that \u2014 before it verifies, again before the money
       moves, and on actions that involve no money at all.
     </p>
-    <dl class="facts">
-      <div><dt>Receives at</dt><dd class="mono">${esc2(shop.account)}</dd></div>
-      <div><dt>Asset</dt><dd>${esc2(shop.asset)}</dd></div>
-      <div><dt>Network</dt><dd class="mono">${esc2(shop.network)}</dd></div>
-      <div><dt>Relationships</dt><dd class="mono">${model.contractAddress === null ? "<span class='muted'>no contract configured</span>" : esc2(model.contractAddress)}</dd></div>
-    </dl>
   </section>
+
+  ${renderProof(model)}
 
   <div class="cols">
     <section class="col">
@@ -100228,16 +100222,81 @@ function renderShopPage(model) {
   </div>
 
   <footer class="foot">
-    <p>
+    <p class="foot__line">
       Nine rules say the transaction is well formed. The tenth says the agent
       was allowed to make it. Both have to pass.
     </p>
+    <nav class="foot__nav">
+      <a href="/owner">The owner's side of this relationship</a>
+      <a href="/coin/live">The relationship, as JSON</a>
+      <a href="/coin/action-token">An action token, and why it is a stand-in</a>
+      <a href="https://github.com/Demiladepy/Coin">Source, and what is not finished</a>
+    </nav>
   </footer>
 </main>
 
 <script>${SCRIPT}</script>
 </body>
 </html>`;
+}
+function renderProof(model) {
+  const p5 = model.proof;
+  if (p5 === null) {
+    return `<section class="proof proof--none">
+  <p class="proof__none">No contract configured, so this shop has no relationship to show.
+  It is running on an in-memory relationship and every number on this page is invented.</p>
+  ${renderIdent(model)}
+</section>`;
+  }
+  const pct = Math.max(0, Math.min(100, Math.round(p5.used * 100)));
+  return `<section class="proof" id="proof">
+  <div class="proof__head">
+    <h2 class="proof__title">The relationship this shop enforces</h2>
+    <p class="proof__read">read <span id="proof-age">just now</span> from the chain
+      <span class="proof__sep">\xB7</span>
+      <a href="${esc2(p5.contractUrl)}" rel="noreferrer">check it on CCDScan</a></p>
+  </div>
+  <div class="proof__grid">
+    <div class="pf">
+      <span class="pf__k">Contract</span>
+      <span class="pf__v mono">${esc2(p5.contract)}</span>
+    </div>
+    <div class="pf">
+      <span class="pf__k">Relationship</span>
+      <span class="pf__v mono">#<span id="pf-id">${esc2(p5.relationshipId)}</span></span>
+    </div>
+    <div class="pf">
+      <span class="pf__k">State</span>
+      <span class="pf__v"><span class="dot dot--${p5.live ? "live" : "idle"}"></span><span id="pf-state">${esc2(p5.state)}</span></span>
+    </div>
+    <div class="pf">
+      <span class="pf__k">Lease</span>
+      <span class="pf__v" id="pf-lease">${esc2(p5.leaseWords)}</span>
+    </div>
+  </div>
+  <div class="meter">
+    <div class="meter__top">
+      <span class="meter__left num" id="pf-remaining">${esc2(p5.remaining)}</span>
+      <span class="meter__of">left of <span id="pf-cap">${esc2(p5.cap)}</span> this period</span>
+    </div>
+    <div class="meter__track"><div class="meter__fill" id="pf-fill" style="inline-size:${pct}%"></div></div>
+    <p class="meter__note"><span id="pf-spent">${esc2(p5.spent)}</span> spent so far, booked on chain by the facilitator the shop named.</p>
+  </div>
+  <dl class="hashes">
+    <div><dt>Policy hash</dt><dd class="mono">${esc2(p5.policyHash)}</dd></div>
+    <div><dt>Consent anchor</dt><dd class="mono">${esc2(p5.consentAnchor)}</dd></div>
+  </dl>
+  ${renderIdent(model)}
+</section>`;
+}
+function renderIdent(model) {
+  const { shop } = model;
+  return `<dl class="ident">
+    <div><dt>Receives at</dt><dd class="mono">${esc2(shop.account)}</dd></div>
+    <div><dt>Asset</dt><dd>${esc2(shop.asset)}</dd></div>
+    <div><dt>Network</dt><dd class="mono">${esc2(shop.network)}</dd></div>
+    <div><dt>Relationships</dt><dd class="mono">${model.contractAddress === null ? `<span class="muted">no contract configured</span>` : esc2(model.contractAddress)}</dd></div>
+  </dl>`;
 }
 function renderFeed(decisions, shop) {
   if (decisions.length === 0) {
@@ -100360,6 +100419,63 @@ h1{margin:0 0 1rem;font-size:clamp(2rem,5vw,2.875rem);line-height:1.08;letter-sp
 .lede{margin:0;font-size:1.0625rem;color:var(--muted);max-width:38rem}
 .lede em{color:var(--ink);font-style:normal;font-weight:600}
 
+/* --- the proof strip -----------------------------------------------------
+   Borrowed in structure from a block explorer's contract header: labelled
+   monospace key/values, everything linked out. Not borrowed: the explorer's
+   dark canvas, which would make this page dark by default for no reason.   */
+.proof{margin-block-start:2.5rem;border:1px solid var(--border-strong);border-radius:14px;overflow:hidden;background:var(--bg)}
+.proof__head{display:flex;align-items:baseline;justify-content:space-between;gap:1rem;flex-wrap:wrap;
+  padding:0.875rem 1.25rem;border-block-end:1px solid var(--border);background:var(--surface)}
+.proof__title{margin:0;font-size:0.9375rem;font-weight:650;letter-spacing:-0.015em}
+.proof__read{margin:0;font-size:0.8125rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.proof__read a{color:var(--blue);text-decoration:none}
+.proof__read a:hover{text-decoration:underline}
+.proof__sep{color:var(--border-strong);margin:0 0.375rem}
+.proof__none{margin:0;padding:1.25rem;font-size:0.875rem;color:var(--muted)}
+.proof--none{border-style:dashed}
+.proof__grid{display:grid;grid-template-columns:repeat(4,1fr);border-block-end:1px solid var(--border)}
+.pf{padding:0.875rem 1.25rem;border-inline-end:1px solid var(--border);display:flex;flex-direction:column;gap:0.25rem;min-width:0}
+.pf:last-child{border-inline-end:0}
+.pf__k{font-size:0.6875rem;text-transform:uppercase;letter-spacing:0.07em;color:var(--faint)}
+.pf__v{font-size:0.9375rem;font-weight:600;display:flex;align-items:center;gap:0.4375rem;overflow-wrap:anywhere}
+.pf__v.mono{font-size:0.875rem;font-weight:550}
+
+.meter{padding:1.125rem 1.25rem 1.25rem}
+.meter__top{display:flex;align-items:baseline;gap:0.5rem;flex-wrap:wrap}
+.meter__left{font-size:1.75rem;font-weight:680;letter-spacing:-0.03em;line-height:1}
+.meter__of{font-size:0.875rem;color:var(--muted)}
+.meter__track{margin-block-start:0.75rem;block-size:0.5rem;border-radius:999px;background:var(--surface);overflow:hidden}
+/* The fill is spend, not budget: the bar grows as authority is used up. */
+.meter__fill{block-size:100%;background:var(--ink);border-radius:999px;transition:inline-size 400ms ease}
+.meter__note{margin:0.625rem 0 0;font-size:0.8125rem;color:var(--muted)}
+.hashes{display:grid;grid-template-columns:1fr 1fr;gap:0;margin:0;border-block-start:1px solid var(--border)}
+.hashes>div{padding:0.75rem 1.25rem;border-inline-end:1px solid var(--border);min-width:0}
+.hashes>div:last-child{border-inline-end:0}
+.hashes dt{margin:0 0 0.1875rem;font-size:0.6875rem;text-transform:uppercase;letter-spacing:0.07em;color:var(--faint)}
+.hashes dd{margin:0;font-size:0.75rem;color:var(--muted);overflow-wrap:anywhere}
+
+.ident{display:grid;grid-template-columns:repeat(4,1fr);gap:0;margin:0;border-block-start:1px solid var(--border);background:var(--surface)}
+.ident>div{padding:0.75rem 1.25rem;border-inline-end:1px solid var(--border);min-width:0}
+.ident>div:last-child{border-inline-end:0}
+.ident dt{margin:0 0 0.1875rem;font-size:0.6875rem;text-transform:uppercase;letter-spacing:0.07em;color:var(--faint)}
+.ident dd{margin:0;font-size:0.75rem;color:var(--muted);overflow-wrap:anywhere}
+
+.foot__nav{display:flex;flex-wrap:wrap;gap:0 1.5rem;margin-block-start:0.75rem}
+.foot__nav a{font-size:0.8125rem;color:var(--blue);text-decoration:none}
+.foot__nav a:hover{text-decoration:underline}
+
+@media (max-width:860px){
+  .proof__grid{grid-template-columns:repeat(2,1fr)}
+  .pf:nth-child(2n){border-inline-end:0}
+  .pf:nth-child(-n+2){border-block-end:1px solid var(--border)}
+  .hashes{grid-template-columns:1fr}
+  .hashes>div{border-inline-end:0;border-block-end:1px solid var(--border)}
+  .hashes>div:last-child{border-block-end:0}
+  .ident{grid-template-columns:1fr 1fr}
+  .ident>div:nth-child(2n){border-inline-end:0}
+  .ident>div:nth-child(-n+2){border-block-end:1px solid var(--border)}
+}
+
 .facts{display:grid;grid-template-columns:1.7fr 0.6fr 1.3fr 0.8fr;gap:0;margin:2rem 0 0;border:1px solid var(--border);border-radius:12px;overflow:hidden}
 .facts>div{padding:0.875rem 1rem;border-inline-end:1px solid var(--border)}
 .facts>div:last-child{border-inline-end:0}
@@ -100428,6 +100544,35 @@ var SCRIPT = `
   var feed=document.getElementById('feed');
   var nOk=document.getElementById('n-allowed');
   var nNo=document.getElementById('n-refused');
+  var readAt=null;
+  function id(x){return document.getElementById(x);}
+  function put(x,text){var n=id(x);if(n&&text!=null)n.textContent=text;}
+  function ago(ms){
+    var s=Math.max(0,Math.round(ms/1000));
+    if(s<2)return 'just now';
+    if(s<60)return s+' seconds ago';
+    var m=Math.round(s/60);
+    return m===1?'a minute ago':m+' minutes ago';
+  }
+  function tick(){if(readAt!==null)put('proof-age',ago(Date.now()-readAt));}
+  /* The strip's own numbers, from the same poll the feed uses. If a read
+     fails the values are left exactly as they were and the age keeps
+     counting, so a stale number is visibly stale rather than quietly wrong. */
+  function strip(p){
+    if(!p)return;
+    readAt=Date.parse(p.readAt)||Date.now();
+    put('pf-id',p.relationshipId);
+    put('pf-state',p.state);
+    put('pf-lease',p.leaseWords);
+    put('pf-remaining',p.remaining);
+    put('pf-cap',p.cap);
+    put('pf-spent',p.spent);
+    var dot=id('pf-state');
+    if(dot&&dot.previousElementSibling)dot.previousElementSibling.className='dot dot--'+(p.live?'live':'idle');
+    var fill=id('pf-fill');
+    if(fill)fill.style.inlineSize=Math.max(0,Math.min(100,Math.round(p.used*100)))+'%';
+    tick();
+  }
   if(!feed)return;
   var PHASE={verify:'before verifying',settle:'before the money moved',record:'booking the spend',action:'action, no payment'};
   function el(tag,cls,text){var n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n;}
@@ -100460,10 +100605,11 @@ var SCRIPT = `
   function poll(){
     fetch('/coin/decisions',{headers:{accept:'application/json'}})
       .then(function(r){return r.ok?r.json():null})
-      .then(function(d){if(d)draw(d)})
+      .then(function(d){if(d){draw(d);strip(d.proof)}})
       .catch(function(){/* the shop is more important than its dashboard */});
   }
   setInterval(poll,1500);
+  setInterval(tick,1000);
   poll();
 })();
 `;
@@ -100475,8 +100621,19 @@ function createApp(config2) {
   app2.disable("x-powered-by");
   const decisions = config2.decisions ?? new DecisionLog();
   const guard = (action) => coinGuard({ deps: config2.deps, secret: config2.secret, onDecision: decisions.observer }, action);
-  app2.get("/", (_req, res) => {
+  const readProof = async () => {
+    if (config2.proof === void 0)
+      return null;
+    try {
+      return await config2.proof();
+    } catch (error62) {
+      console.error(`[coin] could not read the relationship for the page: ${String(error62)}`);
+      return null;
+    }
+  };
+  app2.get("/", async (_req, res) => {
     res.type("html").send(renderShopPage({
+      proof: await readProof(),
       shop: config2.shop,
       contractAddress: config2.contractAddress ?? null,
       decisions: decisions.entries,
@@ -100484,8 +100641,11 @@ function createApp(config2) {
       live: config2.paymentMiddleware !== void 0
     }));
   });
-  app2.get("/coin/decisions", (_req, res) => {
-    res.json(decisionsPayload(decisions.entries, decisions.counts, config2.shop));
+  app2.get("/coin/decisions", async (_req, res) => {
+    res.json({
+      ...decisionsPayload(decisions.entries, decisions.counts, config2.shop),
+      proof: await readProof()
+    });
   });
   if (config2.receipts !== void 0) {
     const book = config2.receipts;
@@ -100658,6 +100818,37 @@ function parseContract(text) {
   }
   return ContractAddress_exports2.create(BigInt(index), BigInt(subindex));
 }
+function ccdScanContractUrl(contract2) {
+  const [index = "0", subindex = "0"] = contract2.split(",").map((part) => part.trim());
+  return `https://testnet.ccdscan.io/contracts?dcount=1&dentity=contract&dcontractAddressIndex=${index}&dcontractAddressSubIndex=${subindex}`;
+}
+function leaseWords(expiry, now = /* @__PURE__ */ new Date()) {
+  const seconds = Math.round((expiry.getTime() - now.getTime()) / 1e3);
+  const past = seconds < 0;
+  const n2 = Math.abs(seconds);
+  const [value, unit] = n2 < 3600 ? [Math.max(1, Math.round(n2 / 60)), "minute"] : n2 < 86400 ? [Math.round(n2 / 3600), "hour"] : [Math.round(n2 / 86400), "day"];
+  const words = `${value} ${unit}${value === 1 ? "" : "s"}`;
+  return past ? `ran out ${words} ago` : `${words} left`;
+}
+function proofOf(status, contract2, now = /* @__PURE__ */ new Date()) {
+  const token = { decimals: status.decimals, tokenId: status.tokenId };
+  return {
+    contract: contract2,
+    relationshipId: status.id.toString(),
+    state: status.state,
+    live: status.live,
+    reason: status.reason,
+    remaining: formatAmount(status.remaining, token),
+    cap: formatAmount(status.cap, token),
+    spent: formatAmount(status.spentThisPeriod, token),
+    used: status.cap === 0n ? 0 : Number(status.spentThisPeriod * 10000n / status.cap) / 1e4,
+    leaseWords: leaseWords(status.leaseExpiry, now),
+    policyHash: status.policyHash,
+    consentAnchor: status.consentAnchor,
+    readAt: now.toISOString(),
+    contractUrl: ccdScanContractUrl(contract2)
+  };
+}
 function liveWorld(config2) {
   const [host, port] = (config2.grpc ?? "grpc.testnet.concordium.com:20000").split(":");
   const grpc = new ConcordiumGRPCNodeClient(host ?? "", Number(port ?? 2e4), import_grpc_js.credentials.createSsl());
@@ -100783,6 +100974,17 @@ function createLiveApp(config2) {
     ephemeralReceiptKey: false,
     receiptKeyNote: process.env["COIN_RECEIPT_SEED"] === void 0 ? "Derived from a seed that ships in this repository's public bundle, so every instance of this serverless shop signs with the same key and old receipts keep verifying. The seed being public means a receipt proves the shop's statement -- these terms, this cap, this remaining -- and proves nothing about who the shop is. A production shop holds a real key and publishes its rotations; see docs/09-mainnet.md." : "Derived from COIN_RECEIPT_SEED.",
     contractAddress: config2.contract,
+    /**
+     * Read on every page load and every poll, not cached.
+     *
+     * A cached relationship would make the page's central claim — that the
+     * shop asks the chain rather than remembering an answer — false in exactly
+     * the place it is most prominently made.
+     */
+    proof: async () => {
+      const status = await world.deps.resolve(config2.terms.agent, config2.terms.shop.account);
+      return status === null ? null : proofOf(status, config2.contract);
+    },
     extraRoutes: (live) => {
       live.get("/coin/live", async (_req, res) => {
         let status;
