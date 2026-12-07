@@ -23,7 +23,7 @@ import type { CoinAuthorityDeps, RelationshipStatus, SpendRecord } from "@coin/a
 import type { CoinTerms } from "@coin/policy";
 import { HostedAgentRegistry, agentActiveCheck, registryNetworkOf } from "@coin/registry";
 import type { Express } from "express";
-import { DecisionLog, issueActionToken } from "@coin/shop";
+import { DecisionLog, coinGuard, issueActionToken } from "@coin/shop";
 import { InMemoryStore, ReceiptBook, receiptKeyFromSeed, signerFromPem } from "@coin/receipts";
 import { createApp } from "./app.js";
 import type { ShopIdentity } from "./catalogue.js";
@@ -173,6 +173,67 @@ export function createLiveApp(config: LiveConfig & { readonly secret: string }):
     domain: shop.domain,
     network: shop.network,
     store: new InMemoryStore(50),
+  });
+
+  /**
+   * Ask the real guard the three questions, at boot, and log the answers.
+   *
+   * A deployed shop's decision feed is the visible half of the argument, and a
+   * judge opening the page cold would otherwise see "nothing has knocked yet" —
+   * which tells them nothing and, on a serverless host, would stay true even
+   * after someone had run the curl commands, because the next request can land
+   * on a different instance with its own empty log.
+   *
+   * So the shop asks itself. This is not a fixture: it builds a real action
+   * token, runs the same `coinGuard` middleware the routes run, against the
+   * same relationship read from the same contract, and takes whatever answer
+   * comes back. If the relationship were revoked, all three rows would say
+   * refused — which is the point, and is also why nothing here asserts what
+   * the answers will be.
+   *
+   * The rows are stamped `self-check` and the page labels them, because a row
+   * the shop provoked itself must not read as a customer.
+   */
+  const selfCheck = async (): Promise<void> => {
+    const status = await world.deps.resolve(config.terms.agent, config.terms.shop.account);
+    const token =
+      status === null
+        ? null
+        : issueActionToken(config.secret, {
+            relationshipId: status.id,
+            agent: status.agent,
+            shop: status.shop,
+            leaseExpiry: status.leaseExpiry,
+          });
+    const ask = async (action: string, authorization: string | undefined): Promise<void> => {
+      const guard = coinGuard(
+        { deps: world.deps, secret: config.secret, onDecision: decisions.observer, origin: "self-check" },
+        action,
+      );
+      // Stub request and response. The middleware only reads the one header
+      // and only writes a status and a body, and both are thrown away: the
+      // decision has already reached the log by then.
+      await guard(
+        { headers: authorization === undefined ? {} : { authorization } },
+        {
+          status: () => ({ status: () => ({}) as never, json: () => undefined, setHeader: () => undefined }),
+          json: () => undefined,
+          setHeader: () => undefined,
+        } as never,
+        () => undefined,
+      );
+    };
+    const bearer = token === null ? undefined : `Bearer ${token}`;
+    // Oldest first, so the feed reads top-down as refused, allowed, refused.
+    await ask("viewOrders", undefined);
+    await ask("viewOrders", bearer);
+    await ask("changeAddress", bearer);
+  };
+  // Fire and forget, deliberately. A chain read that hangs must not hold up
+  // the first page load, and a self-check that fails is a log line rather than
+  // an outage: the routes themselves do not depend on it having run.
+  void selfCheck().catch((error: unknown) => {
+    console.error(`[coin] boot self-check could not reach the chain: ${String(error)}`);
   });
 
   return createApp({

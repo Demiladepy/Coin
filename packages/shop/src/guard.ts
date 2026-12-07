@@ -46,6 +46,13 @@ export interface GuardConfig {
    * its inputs, which is what lets it be tested without a clock or a server.
    */
   readonly onDecision?: DecisionObserver;
+  /**
+   * Stamped on every decision this guard reports. Defaults to `"request"`.
+   *
+   * Only a shop running its own boot self-check sets anything else, and it
+   * does so precisely so those rows can be told apart on the page.
+   */
+  readonly origin?: "request" | "self-check";
 }
 
 export interface GuardRequest {
@@ -246,6 +253,7 @@ export function coinGuard(
         // spending cap could never have caught it.
         amount: null,
         relationshipId: decision.allowed ? decision.status.id : (decision.status?.id ?? null),
+        origin: config.origin ?? "request",
       });
 
       if (decision.allowed) {

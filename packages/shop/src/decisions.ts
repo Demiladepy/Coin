@@ -44,6 +44,18 @@ export interface CoinDecision {
   /** Atomic units, when the decision was about a payment. */
   readonly amount: bigint | null;
   readonly relationshipId: bigint | null;
+  /**
+   * Who asked. `"request"` means an agent did; `"self-check"` means the shop
+   * asked itself at boot.
+   *
+   * It exists so the feed cannot mislead. A deployed shop with an empty
+   * decision feed tells a reader nothing, and the fix -- running the real guard
+   * against the real relationship when the process starts -- produces rows that
+   * are genuine decisions but were not provoked by a customer. Rendering those
+   * identically to a real request would be a small lie in the one place this
+   * project cannot afford one, so they carry a label instead.
+   */
+  readonly origin?: "request" | "self-check";
 }
 
 /** Called with each decision. Must not throw; see {@link DecisionLog.observer}. */

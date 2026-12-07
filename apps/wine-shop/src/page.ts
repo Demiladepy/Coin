@@ -129,6 +129,7 @@ function renderDecision(d: CoinDecision, shop: ShopIdentity): string {
     <p class="row__top">
       <span class="row__action">${esc(d.action)}</span>
       <span class="row__phase">${esc(phaseWords(d.phase))}</span>
+      ${d.origin === "self-check" ? `<span class="row__origin">the shop asking itself at startup</span>` : ""}
       ${d.amount === null ? "" : `<span class="row__amount">${esc(amountWords(d.amount, shop))}</span>`}
     </p>
     <p class="row__msg">${esc(d.message)}</p>
@@ -226,6 +227,7 @@ export function decisionsPayload(
       amount: d.amount === null ? null : d.amount.toString(),
       amountWords: d.amount === null ? null : amountWords(d.amount, shop),
       relationshipId: d.relationshipId === null ? null : d.relationshipId.toString(),
+      origin: d.origin ?? "request",
     })),
   };
 }
@@ -293,6 +295,7 @@ h2{margin:0;font-size:1.0625rem;font-weight:650;letter-spacing:-0.015em}
 .row__top{margin:0 0 0.1875rem;display:flex;align-items:baseline;gap:0.5rem;flex-wrap:wrap}
 .row__action{font-weight:620;font-family:var(--mono);font-size:0.8125rem}
 .row__phase{font-size:0.75rem;color:var(--muted)}
+.row__origin{font-size:0.7rem;color:var(--muted);border:1px solid var(--border);border-radius:999px;padding:0.05rem 0.4rem}
 .row__amount{margin-inline-start:auto;font-variant-numeric:tabular-nums;font-size:0.8125rem;font-weight:600}
 .row__msg{margin:0 0 0.375rem;font-size:0.875rem}
 .row__meta{margin:0;display:flex;align-items:center;gap:0.625rem;flex-wrap:wrap;color:var(--faint);font-size:0.75rem}
@@ -358,6 +361,7 @@ const SCRIPT = `
       var top=el('p','row__top');
       top.appendChild(el('span','row__action',d.action));
       top.appendChild(el('span','row__phase',PHASE[d.phase]||d.phase));
+      if(d.origin==='self-check')top.appendChild(el('span','row__origin','the shop asking itself at startup'));
       if(d.amountWords)top.appendChild(el('span','row__amount',d.amountWords));
       body.appendChild(top);
       body.appendChild(el('p','row__msg',d.message));

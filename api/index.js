@@ -99823,7 +99823,8 @@ function coinGuard(config2, action, context) {
         // A non-payment action moves no money, which is the whole reason a
         // spending cap could never have caught it.
         amount: null,
-        relationshipId: decision.allowed ? decision.status.id : decision.status?.id ?? null
+        relationshipId: decision.allowed ? decision.status.id : decision.status?.id ?? null,
+        origin: config2.origin ?? "request"
       });
       if (decision.allowed) {
         req.coin = { status: decision.status, action: decision.action };
@@ -100251,6 +100252,7 @@ function renderDecision(d4, shop) {
     <p class="row__top">
       <span class="row__action">${esc2(d4.action)}</span>
       <span class="row__phase">${esc2(phaseWords(d4.phase))}</span>
+      ${d4.origin === "self-check" ? `<span class="row__origin">the shop asking itself at startup</span>` : ""}
       ${d4.amount === null ? "" : `<span class="row__amount">${esc2(amountWords(d4.amount, shop))}</span>`}
     </p>
     <p class="row__msg">${esc2(d4.message)}</p>
@@ -100317,7 +100319,8 @@ function decisionsPayload(decisions, counts, shop) {
       // beside it so the page needs no decimals of its own.
       amount: d4.amount === null ? null : d4.amount.toString(),
       amountWords: d4.amount === null ? null : amountWords(d4.amount, shop),
-      relationshipId: d4.relationshipId === null ? null : d4.relationshipId.toString()
+      relationshipId: d4.relationshipId === null ? null : d4.relationshipId.toString(),
+      origin: d4.origin ?? "request"
     }))
   };
 }
@@ -100384,6 +100387,7 @@ h2{margin:0;font-size:1.0625rem;font-weight:650;letter-spacing:-0.015em}
 .row__top{margin:0 0 0.1875rem;display:flex;align-items:baseline;gap:0.5rem;flex-wrap:wrap}
 .row__action{font-weight:620;font-family:var(--mono);font-size:0.8125rem}
 .row__phase{font-size:0.75rem;color:var(--muted)}
+.row__origin{font-size:0.7rem;color:var(--muted);border:1px solid var(--border);border-radius:999px;padding:0.05rem 0.4rem}
 .row__amount{margin-inline-start:auto;font-variant-numeric:tabular-nums;font-size:0.8125rem;font-weight:600}
 .row__msg{margin:0 0 0.375rem;font-size:0.875rem}
 .row__meta{margin:0;display:flex;align-items:center;gap:0.625rem;flex-wrap:wrap;color:var(--faint);font-size:0.75rem}
@@ -100440,6 +100444,7 @@ var SCRIPT = `
       var top=el('p','row__top');
       top.appendChild(el('span','row__action',d.action));
       top.appendChild(el('span','row__phase',PHASE[d.phase]||d.phase));
+      if(d.origin==='self-check')top.appendChild(el('span','row__origin','the shop asking itself at startup'));
       if(d.amountWords)top.appendChild(el('span','row__amount',d.amountWords));
       body.appendChild(top);
       body.appendChild(el('p','row__msg',d.message));
@@ -100744,6 +100749,30 @@ function createLiveApp(config2) {
     domain: shop.domain,
     network: shop.network,
     store: new InMemoryStore(50)
+  });
+  const selfCheck = async () => {
+    const status = await world.deps.resolve(config2.terms.agent, config2.terms.shop.account);
+    const token = status === null ? null : issueActionToken(config2.secret, {
+      relationshipId: status.id,
+      agent: status.agent,
+      shop: status.shop,
+      leaseExpiry: status.leaseExpiry
+    });
+    const ask = async (action, authorization) => {
+      const guard = coinGuard({ deps: world.deps, secret: config2.secret, onDecision: decisions.observer, origin: "self-check" }, action);
+      await guard({ headers: authorization === void 0 ? {} : { authorization } }, {
+        status: () => ({ status: () => ({}), json: () => void 0, setHeader: () => void 0 }),
+        json: () => void 0,
+        setHeader: () => void 0
+      }, () => void 0);
+    };
+    const bearer = token === null ? void 0 : `Bearer ${token}`;
+    await ask("viewOrders", void 0);
+    await ask("viewOrders", bearer);
+    await ask("changeAddress", bearer);
+  };
+  void selfCheck().catch((error62) => {
+    console.error(`[coin] boot self-check could not reach the chain: ${String(error62)}`);
   });
   return createApp({
     shop,
