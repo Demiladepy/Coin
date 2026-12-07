@@ -14,8 +14,9 @@ pnpm install; pnpm -r build; pnpm -r test
 cd contracts/coin-relationships; cargo test --test tests
 ```
 
-Last verified: **6 Dec 2026**, on Concordium testnet contract `13270,0`.
-594 TypeScript tests across 16 projects, 29 contract tests, 0 failures.
+Last verified: **7 Dec 2026**, on Concordium testnet contract `13270,0`,
+relationship **5**. 594 TypeScript tests across 16 projects, 29 contract tests,
+0 failures.
 
 ---
 
@@ -63,9 +64,14 @@ Last verified: **6 Dec 2026**, on Concordium testnet contract `13270,0`.
 | A revoke is immediate and terminal, on the real chain and not only in tests | [`84266662…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=84266662b2a341c103daea0cee08db7794294cc222c24ccb45d7f205f2583115) — the rerun revokes the prior relationship before it can create a new one |
 | Anyone can read the live relationship back with no keys | `node scripts/verify-live.mjs` → `live: true`, cap 60 CCD, `spent_this_period` 12.5, `remaining` 47.5, `settled_count` 1 |
 | No `concordium-client` is needed to reproduce any of it | Both scripts drive the chain through `@concordium/web-sdk`; a judge needs node and nothing else |
-| A verified human consented to **this** relationship, and here is the anchor | [`a46a5c83…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=a46a5c83e0fa0629537c4ea2c1467ed1f354d891e4af4bd7460ee9e02599c144) — a finalised `REGISTER_DATA` carrying `coin-vaa-1:<record hash>` as 77 bytes of CBOR, written by the verifier |
+| A verified human consented to **this** relationship, and here is the anchor | [`575c4c65…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=575c4c655c4d867b0f6a27c8d9138ea9c67ca7b5fd088fd63cf4d610e07052aa) — a finalised `REGISTER_DATA` carrying `coin-vaa-1:<record hash>` as 77 bytes of CBOR, written by the verifier |
 | A stranger can walk contract → consent → record → identity event, with no keys | `node scripts/check-live-consent.mjs` → **ACCEPTED**, then refuses three near misses: `consent_mismatch`, `wrong_subject`, `record_mismatch` |
 | The verification record carries no personal data | [`docs/consent-proof.json`](consent-proof.json) ships in the repository because there is nothing in it to withhold — `age:over_18`, `residence:eu`, `sanctions:clear` |
+| The deployed shop enforces against the live contract, not a fixture | `curl https://coin-concordium.vercel.app/coin/live` — read from contract `13270,0` on that request. The function holds no key: every chain call is an `invokeContract` read, so what a judge runs is what a shop would run |
+| The same chain state drives the shop and the dashboard | `/coin/live` and `/owner` both print relationship **5**'s state, cap, remaining, policy hash and consent anchor. Two independent readers of one row, so a disagreement would be visible |
+| A non-payment action the owner allowed is allowed, live | `curl -H "authorization: Bearer $(curl -s .../coin/action-token \| jq -r .token)" .../orders` → `200`, with the remaining balance read from chain |
+| A non-payment action the owner forbade is refused, live | Same token against `POST /orders/ord_1/address` → `403 policy_denied`. The guard re-reads the chain on every request, so a revoke bites while the token is still unexpired |
+| The policy hashed on chain is the policy the shop compiles | `scripts/anchor-consent.mjs` imports `WINE_SHOP_POLICY` from `@coin/policy` — the same string the guard evaluates. It did not, for one afternoon, and finding #30 is what that cost |
 | There is a live URL a judge can open | **https://coin-concordium.vercel.app** — the shop at `/`, the dashboard reading contract `13270,0` at `/owner` |
 | The dashboard needs no wallet to show real chain data | Open `/owner`: it reads the live contract read-only and says so. Signing needs a wallet; reading does not |
 | The owner app loads no chain code until you connect a wallet | Vite build output: main bundle 257.87 kB / 81.05 kB gzipped, `runtime` chunk 1,114.05 kB loaded on connect only |
@@ -76,7 +82,6 @@ Last verified: **6 Dec 2026**, on Concordium testnet contract `13270,0`.
 | Claim we want to make | What is missing |
 |---|---|
 | The predicates were proved by a Concordium zero-knowledge session | They are **asserted by the verifier**, not proved by the holder. The on-chain half is real; the identity half needs errand 8 — the Verifier Service, a Reown project id and a funded account. |
-| The deployed shop is backed by the live contract | The shop at `/` runs in dev mode and says so on every page. The policy, the terms hash, the registry read and every refusal are real; the relationship is a variable. The real one is at `13270,0`, behind `/owner`. |
 | The registry entry routes payment to the agent's own account | Agent 1829 is registered, but its `agentWallet` is still the owner account — the agent account does not exist yet. One `setAgentWallet` call fixes it. `check-coin-agent.mjs` prints the warning itself. |
 | The agent is identified by a `did:ccd` | Concordium's marketing promises one; the normative pages define CAIP-19 and CAIP-10 instead, and there is no resolution method to point at. Coin writes the CAIP-19 name. See finding #25. |
 | The watcher revokes a relationship when the registry revokes its agent | The refusal exists; the event subscription does not. |
