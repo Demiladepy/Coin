@@ -24,7 +24,7 @@ import type { CoinTerms } from "@coin/policy";
 import { HostedAgentRegistry, agentActiveCheck, registryNetworkOf } from "@coin/registry";
 import type { Express } from "express";
 import { DecisionLog, issueActionToken } from "@coin/shop";
-import { InMemoryStore, ReceiptBook, generateReceiptKey, signerFromPem } from "@coin/receipts";
+import { InMemoryStore, ReceiptBook, receiptKeyFromSeed, signerFromPem } from "@coin/receipts";
 import { createApp } from "./app.js";
 import type { ShopIdentity } from "./catalogue.js";
 
@@ -157,8 +157,18 @@ export function createLiveApp(config: LiveConfig & { readonly secret: string }):
     priceScale: 10n ** BigInt(config.terms.token.decimals - 2),
   };
   const decisions = new DecisionLog(60);
+  // Derived, not generated. A serverless shop is many processes, and a key made
+  // at boot means the instance that signs a receipt and the instance that
+  // serves the did:web document can be different ones — a valid signature
+  // against a valid document that nonetheless does not verify, which is the
+  // worst failure mode available to a project arguing its evidence is
+  // checkable. The seed is public, so the receipt proves the shop's statement
+  // and not the shop's identity, and the key route says that in words.
+  const key = receiptKeyFromSeed(
+    process.env["COIN_RECEIPT_SEED"] ?? `coin-demo-receipt-key:${shop.domain}:${config.contract}`,
+  );
   const receipts = new ReceiptBook({
-    signer: signerFromPem(generateReceiptKey().privateKeyPem),
+    signer: signerFromPem(key.privateKeyPem),
     shop: shop.account,
     domain: shop.domain,
     network: shop.network,
@@ -171,7 +181,11 @@ export function createLiveApp(config: LiveConfig & { readonly secret: string }):
     secret: config.secret,
     decisions,
     receipts,
-    ephemeralReceiptKey: true,
+    ephemeralReceiptKey: false,
+    receiptKeyNote:
+      process.env["COIN_RECEIPT_SEED"] === undefined
+        ? "Derived from a seed that ships in this repository's public bundle, so every instance of this serverless shop signs with the same key and old receipts keep verifying. The seed being public means a receipt proves the shop's statement -- these terms, this cap, this remaining -- and proves nothing about who the shop is. A production shop holds a real key and publishes its rotations; see docs/09-mainnet.md."
+        : "Derived from COIN_RECEIPT_SEED.",
     contractAddress: config.contract,
     extraRoutes: (live) => {
       /**
@@ -222,6 +236,73 @@ export function createLiveApp(config: LiveConfig & { readonly secret: string }):
                   settledCount: status.settledCount.toString(),
                 },
           note: "Read from the contract on this request. No cached copy, no fixture.",
+        });
+      });
+
+      /**
+       * Sign an offer and a receipt over the **real** relationship.
+       *
+       * Same path as dev mode's, so `scripts/check-receipt.mjs` works against
+       * either without knowing which it is talking to. The difference is that
+       * every number in it — the relationship id, the policy hash, the
+       * remaining balance — is read out of the contract rather than invented,
+       * so a reader checking the signature is checking a statement about
+       * something real.
+       *
+       * What is still not real is the settlement: no money moved for this
+       * particular offer, and the answer says so. A receipt is evidence, not
+       * authority; it binds the shop to a story it cannot later change, and
+       * the story here is "this is what I would have charged".
+       */
+      live.post("/dev/receipt", async (_req, res) => {
+        let status: RelationshipStatus | null;
+        try {
+          status = await world.deps.resolve(config.terms.agent, config.terms.shop.account);
+        } catch (error) {
+          res.status(502).json({
+            error: "could not read the contract",
+            detail: error instanceof Error ? error.message : String(error),
+          });
+          return;
+        }
+        if (status === null) {
+          res.status(404).json({ error: "no relationship between this agent and this shop on chain" });
+          return;
+        }
+        const amount = 18_000_000n; // the Rioja, at the shop's own catalogue price
+        const offer = receipts.offer({
+          resource: `https://${shop.domain}/orders`,
+          asset: status.tokenId,
+          decimals: status.decimals,
+          amount,
+          description: "Rioja Reserva 2021 (wine-rioja-2021)",
+        });
+        const settled = receipts.receipt({
+          offerDigest: offer.digest,
+          relationshipId: status.id,
+          agent: status.agent,
+          owner: status.owner,
+          resource: `https://${shop.domain}/orders`,
+          action: "pay",
+          asset: status.tokenId,
+          decimals: status.decimals,
+          amount,
+          remaining: status.remaining > amount ? status.remaining - amount : 0n,
+          cap: status.cap,
+          periodEnd: status.periodEnd,
+          policyHash: status.policyHash,
+          settlementTx: "not-settled-no-facilitator",
+          recordTx: null,
+        });
+        res.json({
+          note: "Real signatures over the real relationship, read from contract " +
+            `${config.contract}. No money moved for this offer, and the receipt says so.`,
+          verify:
+            "Both are x402 offer-receipt artifacts. Check them with @x402/extensions/offer-receipt against /.well-known/did.json.",
+          relationshipId: status.id.toString(),
+          offerDigest: offer.digest,
+          offer: { payload: offer.payload, artifact: offer.artifact },
+          receipt: { payload: settled.payload, artifact: settled.artifact },
         });
       });
 

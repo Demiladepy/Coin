@@ -35,6 +35,15 @@ export interface WineShopConfig {
   /** True when the receipt key was generated at boot and dies with it. */
   readonly ephemeralReceiptKey?: boolean;
   /**
+   * Where the receipt key came from, in one sentence for `/coin/receipt-key`.
+   *
+   * Overrides the ephemeral/loaded wording. The deployed shop derives its key
+   * from a seed that ships in a public bundle, which is neither of those two
+   * cases and is a thing a reader deserves to be told plainly rather than left
+   * to infer.
+   */
+  readonly receiptKeyNote?: string;
+  /**
    * Other shops' receipt keys, by domain, for reading an agent's standing.
    *
    * Pinned rather than fetched. `/coin/standing` is unauthenticated, and a
@@ -150,9 +159,10 @@ export function createApp(config: WineShopConfig): Express {
         publicKey: book.publicKey.jwk,
         ephemeral: config.ephemeralReceiptKey === true,
         note:
-          config.ephemeralReceiptKey === true
+          config.receiptKeyNote ??
+          (config.ephemeralReceiptKey === true
             ? "This key was generated when the shop started and dies with it. Set WINE_SHOP_RECEIPT_KEY to keep receipts checkable across restarts."
-            : "Loaded from WINE_SHOP_RECEIPT_KEY.",
+            : "Loaded from WINE_SHOP_RECEIPT_KEY."),
       });
     });
 

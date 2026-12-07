@@ -66,6 +66,42 @@ export function generateReceiptKey(): GeneratedKey {
   };
 }
 
+/**
+ * A receipt key derived from a seed, so every instance of a shop has the same one.
+ *
+ * Needed because a serverless shop is many processes. A key generated at boot
+ * means the instance that signs a receipt and the instance that serves the
+ * `did:web` document can be different ones, and the signature then fails to
+ * verify against a document that is perfectly valid — which looks exactly like
+ * a forged receipt. That is the worst possible failure mode for a project whose
+ * argument is that its evidence can be checked.
+ *
+ * **This is not key custody.** A seed that lives in a public bundle is public,
+ * so a receipt signed under a derived key proves the *format* and the shop's
+ * *statement* — that these were the terms, this was the cap, this is what was
+ * left — and proves nothing about who the shop is. A production shop holds a
+ * real key and publishes rotations; see `docs/09-mainnet.md`. Anything built on
+ * this should say so where a reader will see it, as the deployed shop does.
+ */
+export function receiptKeyFromSeed(seed: string): GeneratedKey {
+  // Ed25519's private key *is* 32 bytes, so a PKCS#8 wrapper around a hashed
+  // seed is the whole derivation. The prefix is the fixed DER header for an
+  // Ed25519 PrivateKeyInfo; Node has no "import a raw seed" API for it.
+  const raw = createHash("sha256").update(seed, "utf8").digest();
+  const der = Buffer.concat([
+    Buffer.from("302e020100300506032b657004220420", "hex"),
+    raw,
+  ]);
+  const privateKey = createPrivateKey({ key: der, format: "der", type: "pkcs8" });
+  const publicKey = createPublicKey(privateKey);
+  const jwk = readJwk(publicKey);
+  return {
+    privateKeyPem: privateKey.export({ format: "pem", type: "pkcs8" }).toString(),
+    publicKeyJwk: jwk,
+    keyId: keyIdOf(jwk),
+  };
+}
+
 /** A signer from a PKCS#8 PEM private key. */
 export function signerFromPem(pem: string): ReceiptSigner {
   let key: KeyObject;

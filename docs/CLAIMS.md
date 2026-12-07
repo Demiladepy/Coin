@@ -15,7 +15,7 @@ cd contracts/coin-relationships; cargo test --test tests
 ```
 
 Last verified: **7 Dec 2026**, on Concordium testnet contract `13270,0`,
-relationship **5**. 594 TypeScript tests across 16 projects, 29 contract tests,
+relationship **5**. 597 TypeScript tests across 16 projects, 29 contract tests,
 0 failures.
 
 ---
@@ -40,7 +40,7 @@ relationship **5**. 594 TypeScript tests across 16 projects, 29 contract tests,
 | A shop's signing key is authorized by its own domain, not merely valid | `did:web` resolved from the shop's served `/.well-known/did.json`; the document's `id`, its `assertionMethod` list and the key-id digest are all checked — `packages/receipts/src/did.ts`, `apps/wine-shop/test/app.test.ts` |
 | Changing one digit of a receipt's amount makes it stop verifying | `scripts/check-receipt.mjs` asserts this, and fails if it ever verifies |
 | The whole workspace typechecks under `strict` + `exactOptionalPropertyTypes` | `pnpm -r typecheck` → no errors |
-| 594 TypeScript tests across 16 projects, plus 29 contract tests | `pnpm -r test`; `cargo test --test tests` |
+| 597 TypeScript tests across 16 projects, plus 29 contract tests | `pnpm -r test`; `cargo test --test tests` |
 | The shop reads the live CIS-8004 Agent Registry on Concordium | `node scripts/check-registry.mjs` — reads a real agent off mainnet through Concordium's hosted service, prints its status, owner, payment wallet and Agent Card anchor |
 | Registration alone does not satisfy Coin's check | Same script: an impostor whose registry entry is perfectly valid is refused `wrong_owner`, because the token id is named in the signed terms rather than discovered from the payment — finding #24 |
 | The registry binding is inside the on-chain policy hash | `agentRegistry.tokenId` is a member of `CoinTerms`, which `policyHash` hashes — `packages/policy/src/terms.ts`, and `packages/policy/test/terms.test.ts` |

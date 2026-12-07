@@ -8,6 +8,7 @@ export {
   type ReceiptVerifier,
   digest,
   generateReceiptKey,
+  receiptKeyFromSeed,
   keyIdOf,
   signerFromPem,
   verifierFromJwk,

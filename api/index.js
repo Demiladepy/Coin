@@ -78374,7 +78374,7 @@ var CoinContractClient = class {
   }
   /** `status(id)`, for the owner's dashboard and the watcher. */
   async status(id) {
-    return this.view("status", { id: id.toString() });
+    return this.view("status", { id: Number(id) });
   }
   async view(entrypoint, params) {
     const method = ReceiveName_exports2.create(this.contractName, EntrypointName_exports.fromString(entrypoint));
@@ -78409,11 +78409,11 @@ var CoinContractClient = class {
    */
   async recordSpend(record2) {
     const hash3 = await this.send("record_spend", {
-      id: record2.relationshipId.toString(),
+      id: Number(record2.relationshipId),
       amount: record2.amount.toString(),
       policy_hash: record2.policyHash,
       payment_ref: record2.paymentRef,
-      expected_settled_count: record2.expectedSettledCount.toString()
+      expected_settled_count: Number(record2.expectedSettledCount)
     });
     const after = await this.status(record2.relationshipId);
     if (after === null) {
@@ -78426,7 +78426,7 @@ var CoinContractClient = class {
   }
   /** `revoke` — owner only, and the one the watcher calls. */
   async revoke(id) {
-    const hash3 = await this.send("revoke", { id: id.toString() });
+    const hash3 = await this.send("revoke", { id: Number(id) });
     const after = await this.status(id);
     if (after !== null && after.state !== "Revoked") {
       throw new CoinContractError(`revoke did not take effect: relationship ${id} is ${after.state}`);
@@ -78435,7 +78435,7 @@ var CoinContractClient = class {
   }
   /** `renew` — owner, or the renewer the owner named. */
   async renew(id, leaseSeconds) {
-    const hash3 = await this.send("renew", { id: id.toString(), lease_seconds: leaseSeconds });
+    const hash3 = await this.send("renew", { id: Number(id), lease_seconds: leaseSeconds });
     return { transactionHash: hash3 };
   }
   async send(entrypoint, params) {
@@ -99090,6 +99090,21 @@ function generateReceiptKey() {
     keyId: keyIdOf(jwk)
   };
 }
+function receiptKeyFromSeed(seed) {
+  const raw = (0, import_node_crypto4.createHash)("sha256").update(seed, "utf8").digest();
+  const der = Buffer.concat([
+    Buffer.from("302e020100300506032b657004220420", "hex"),
+    raw
+  ]);
+  const privateKey = (0, import_node_crypto4.createPrivateKey)({ key: der, format: "der", type: "pkcs8" });
+  const publicKey = (0, import_node_crypto4.createPublicKey)(privateKey);
+  const jwk = readJwk(publicKey);
+  return {
+    privateKeyPem: privateKey.export({ format: "pem", type: "pkcs8" }).toString(),
+    publicKeyJwk: jwk,
+    keyId: keyIdOf(jwk)
+  };
+}
 function signerFromPem(pem) {
   let key;
   try {
@@ -100480,7 +100495,7 @@ function createApp(config2) {
         did: DID_PATH,
         publicKey: book.publicKey.jwk,
         ephemeral: config2.ephemeralReceiptKey === true,
-        note: config2.ephemeralReceiptKey === true ? "This key was generated when the shop started and dies with it. Set WINE_SHOP_RECEIPT_KEY to keep receipts checkable across restarts." : "Loaded from WINE_SHOP_RECEIPT_KEY."
+        note: config2.receiptKeyNote ?? (config2.ephemeralReceiptKey === true ? "This key was generated when the shop started and dies with it. Set WINE_SHOP_RECEIPT_KEY to keep receipts checkable across restarts." : "Loaded from WINE_SHOP_RECEIPT_KEY.")
       });
     });
     app2.get("/coin/receipts", (req, res) => {
@@ -100722,8 +100737,9 @@ function createLiveApp(config2) {
     priceScale: 10n ** BigInt(config2.terms.token.decimals - 2)
   };
   const decisions = new DecisionLog(60);
+  const key = receiptKeyFromSeed(process.env["COIN_RECEIPT_SEED"] ?? `coin-demo-receipt-key:${shop.domain}:${config2.contract}`);
   const receipts = new ReceiptBook({
-    signer: signerFromPem(generateReceiptKey().privateKeyPem),
+    signer: signerFromPem(key.privateKeyPem),
     shop: shop.account,
     domain: shop.domain,
     network: shop.network,
@@ -100735,7 +100751,8 @@ function createLiveApp(config2) {
     secret: config2.secret,
     decisions,
     receipts,
-    ephemeralReceiptKey: true,
+    ephemeralReceiptKey: false,
+    receiptKeyNote: process.env["COIN_RECEIPT_SEED"] === void 0 ? "Derived from a seed that ships in this repository's public bundle, so every instance of this serverless shop signs with the same key and old receipts keep verifying. The seed being public means a receipt proves the shop's statement -- these terms, this cap, this remaining -- and proves nothing about who the shop is. A production shop holds a real key and publishes its rotations; see docs/09-mainnet.md." : "Derived from COIN_RECEIPT_SEED.",
     contractAddress: config2.contract,
     extraRoutes: (live) => {
       live.get("/coin/live", async (_req, res) => {
@@ -100772,6 +100789,55 @@ function createLiveApp(config2) {
             settledCount: status.settledCount.toString()
           },
           note: "Read from the contract on this request. No cached copy, no fixture."
+        });
+      });
+      live.post("/dev/receipt", async (_req, res) => {
+        let status;
+        try {
+          status = await world.deps.resolve(config2.terms.agent, config2.terms.shop.account);
+        } catch (error62) {
+          res.status(502).json({
+            error: "could not read the contract",
+            detail: error62 instanceof Error ? error62.message : String(error62)
+          });
+          return;
+        }
+        if (status === null) {
+          res.status(404).json({ error: "no relationship between this agent and this shop on chain" });
+          return;
+        }
+        const amount = 18000000n;
+        const offer = receipts.offer({
+          resource: `https://${shop.domain}/orders`,
+          asset: status.tokenId,
+          decimals: status.decimals,
+          amount,
+          description: "Rioja Reserva 2021 (wine-rioja-2021)"
+        });
+        const settled = receipts.receipt({
+          offerDigest: offer.digest,
+          relationshipId: status.id,
+          agent: status.agent,
+          owner: status.owner,
+          resource: `https://${shop.domain}/orders`,
+          action: "pay",
+          asset: status.tokenId,
+          decimals: status.decimals,
+          amount,
+          remaining: status.remaining > amount ? status.remaining - amount : 0n,
+          cap: status.cap,
+          periodEnd: status.periodEnd,
+          policyHash: status.policyHash,
+          settlementTx: "not-settled-no-facilitator",
+          recordTx: null
+        });
+        res.json({
+          note: `Real signatures over the real relationship, read from contract ${config2.contract}. No money moved for this offer, and the receipt says so.`,
+          verify: "Both are x402 offer-receipt artifacts. Check them with @x402/extensions/offer-receipt against /.well-known/did.json.",
+          relationshipId: status.id.toString(),
+          offerDigest: offer.digest,
+          offer: { payload: offer.payload, artifact: offer.artifact },
+          receipt: { payload: settled.payload, artifact: settled.artifact }
         });
       });
       live.get("/coin/action-token", async (_req, res) => {
@@ -101066,12 +101132,15 @@ var LIVE_default = {
   consentAnchor: "4916c62b1ef1660c623b11659f975deba68a2a13a22f5cd1624e87017f5cfdaf",
   create: "9719cec2ffd14dab81df64784466bb617b6ab21cb3d5641a97c43c6ea433c8fd",
   accept: "f5526f4775c6e6362652bd00c5d5a02bf32aacf0ef1abad173b8f5e86891fe1c",
-  payment: "a6665fb9b94647cd36b64948cc135be7155d3aa9863951889629badd08f09501",
-  recordSpend: "e9db2d8f9f7e688d1558046b7e4911b54ab0e6d830d6208e441b4778783f8d6f",
-  at: "2026-12-07T14:18:55.224Z",
+  payment: "df0a317db5bba403fd77de00d606b40226a86fb6bbae696ada8c76ef825c26b7",
+  recordSpend: "a13e811a264b1f17b2fac2583b8d48f77e25d4b533202c048d8d6a39ba7a260b",
+  at: "2026-12-07T14:38:35.658Z",
   consentAnchorTx: "575c4c655c4d867b0f6a27c8d9138ea9c67ca7b5fd088fd63cf4d610e07052aa",
   verificationRecordHash: "0339d26eb3418fde3d877801151d5a0bfb8ce0cfb32679560bb74fc926f68e27",
-  verifier: "35P5nr88KTfAhVUatdS9SNVvxcDWibDFD4vLDAbF4rJzS9qybC"
+  verifier: "35P5nr88KTfAhVUatdS9SNVvxcDWibDFD4vLDAbF4rJzS9qybC",
+  paymentAmount: "18000000",
+  overCapRefusal: "09505fad1c6dc341b63ef9e2cdc90a668d053b401873a941e7eaddb84c32fc6a",
+  spentAfter: "36000000"
 };
 
 // api/_shop.mjs
