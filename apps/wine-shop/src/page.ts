@@ -22,7 +22,37 @@ import { CATALOGUE, type Item, type ShopIdentity, priceOf } from "./catalogue.js
  * at the same relationship should not look like two products.
  */
 
+/**
+ * The relationship, as the shop last read it, for the proof strip.
+ *
+ * Every member is either a value the contract returned or a link to a public
+ * explorer. Nothing here is computed from anything the shop believes: the
+ * point of the strip is that a reader can leave the page at any value in it
+ * and check it somewhere this project does not control.
+ */
+export interface ProofSnapshot {
+  readonly contract: string;
+  readonly relationshipId: string;
+  readonly state: string;
+  readonly live: boolean;
+  readonly reason: string;
+  /** Formatted with the asset's decimals, e.g. `"24.000000 CCD"`. */
+  readonly remaining: string;
+  readonly cap: string;
+  readonly spent: string;
+  /** Fraction of the cap already spent, 0 to 1, for the meter. */
+  readonly used: number;
+  readonly leaseWords: string;
+  readonly policyHash: string;
+  readonly consentAnchor: string;
+  /** When this was read off the chain. ISO 8601. */
+  readonly readAt: string;
+  readonly contractUrl: string;
+}
+
 export interface ShopPageModel {
+  /** The relationship on chain, or null when the shop has no chain to read. */
+  readonly proof: ProofSnapshot | null;
   readonly shop: ShopIdentity;
   /** `<index>,<subindex>`, or null when the shop is running without a chain. */
   readonly contractAddress: string | null;
@@ -65,17 +95,9 @@ export function renderShopPage(model: ShopPageModel): string {
       here. This shop asks that — before it verifies, again before the money
       moves, and on actions that involve no money at all.
     </p>
-    <dl class="facts">
-      <div><dt>Receives at</dt><dd class="mono">${esc(shop.account)}</dd></div>
-      <div><dt>Asset</dt><dd>${esc(shop.asset)}</dd></div>
-      <div><dt>Network</dt><dd class="mono">${esc(shop.network)}</dd></div>
-      <div><dt>Relationships</dt><dd class="mono">${
-        model.contractAddress === null
-          ? "<span class='muted'>no contract configured</span>"
-          : esc(model.contractAddress)
-      }</dd></div>
-    </dl>
   </section>
+
+  ${renderProof(model)}
 
   <div class="cols">
     <section class="col">
@@ -107,16 +129,109 @@ export function renderShopPage(model: ShopPageModel): string {
   </div>
 
   <footer class="foot">
-    <p>
+    <p class="foot__line">
       Nine rules say the transaction is well formed. The tenth says the agent
       was allowed to make it. Both have to pass.
     </p>
+    <nav class="foot__nav">
+      <a href="/owner">The owner's side of this relationship</a>
+      <a href="/coin/live">The relationship, as JSON</a>
+      <a href="/coin/action-token">An action token, and why it is a stand-in</a>
+      <a href="https://github.com/Demiladepy/Coin">Source, and what is not finished</a>
+    </nav>
   </footer>
 </main>
 
 <script>${SCRIPT}</script>
 </body>
 </html>`;
+}
+
+/**
+ * The proof strip.
+ *
+ * The one thing on this page that is not an argument. A reader who believes
+ * nothing else should still be able to leave from here: every value is either
+ * the contract's own answer or a link to a public explorer, and the "read N
+ * ago" counter is there so a stale page cannot pass itself off as a live one.
+ *
+ * It sits above everything else because the project's whole claim is that the
+ * enforcement is somewhere the agent cannot reach, and this is the only part
+ * of the page that shows that rather than asserting it.
+ */
+function renderProof(model: ShopPageModel): string {
+  const p = model.proof;
+  if (p === null) {
+    return `<section class="proof proof--none">
+  <p class="proof__none">No contract configured, so this shop has no relationship to show.
+  It is running on an in-memory relationship and every number on this page is invented.</p>
+  ${renderIdent(model)}
+</section>`;
+  }
+  const pct = Math.max(0, Math.min(100, Math.round(p.used * 100)));
+  return `<section class="proof" id="proof">
+  <div class="proof__head">
+    <h2 class="proof__title">The relationship this shop enforces</h2>
+    <p class="proof__read">read <span id="proof-age">just now</span> from the chain
+      <span class="proof__sep">·</span>
+      <a href="${esc(p.contractUrl)}" rel="noreferrer">check it on CCDScan</a></p>
+  </div>
+  <div class="proof__grid">
+    <div class="pf">
+      <span class="pf__k">Contract</span>
+      <span class="pf__v mono">${esc(p.contract)}</span>
+    </div>
+    <div class="pf">
+      <span class="pf__k">Relationship</span>
+      <span class="pf__v mono">#<span id="pf-id">${esc(p.relationshipId)}</span></span>
+    </div>
+    <div class="pf">
+      <span class="pf__k">State</span>
+      <span class="pf__v"><span class="dot dot--${p.live ? "live" : "idle"}"></span><span id="pf-state">${esc(p.state)}</span></span>
+    </div>
+    <div class="pf">
+      <span class="pf__k">Lease</span>
+      <span class="pf__v" id="pf-lease">${esc(p.leaseWords)}</span>
+    </div>
+  </div>
+  <div class="meter">
+    <div class="meter__top">
+      <span class="meter__left num" id="pf-remaining">${esc(p.remaining)}</span>
+      <span class="meter__of">left of <span id="pf-cap">${esc(p.cap)}</span> this period</span>
+    </div>
+    <div class="meter__track"><div class="meter__fill" id="pf-fill" style="inline-size:${pct}%"></div></div>
+    <p class="meter__note"><span id="pf-spent">${esc(p.spent)}</span> spent so far, booked on chain by the facilitator the shop named.</p>
+  </div>
+  <dl class="hashes">
+    <div><dt>Policy hash</dt><dd class="mono">${esc(p.policyHash)}</dd></div>
+    <div><dt>Consent anchor</dt><dd class="mono">${esc(p.consentAnchor)}</dd></div>
+  </dl>
+  ${renderIdent(model)}
+</section>`;
+}
+
+/**
+ * Who this shop is, under the relationship it enforces.
+ *
+ * These four do not come from the chain — they are what the shop says about
+ * itself, and they are the values a reader needs in order to go and check the
+ * chain independently. Kept in the same box as the chain's own numbers and
+ * visibly separated from them, rather than in a marketing strip up the page,
+ * because the distinction between "what the contract says" and "what this
+ * server claims" is the one a judge should never have to guess at.
+ */
+function renderIdent(model: ShopPageModel): string {
+  const { shop } = model;
+  return `<dl class="ident">
+    <div><dt>Receives at</dt><dd class="mono">${esc(shop.account)}</dd></div>
+    <div><dt>Asset</dt><dd>${esc(shop.asset)}</dd></div>
+    <div><dt>Network</dt><dd class="mono">${esc(shop.network)}</dd></div>
+    <div><dt>Relationships</dt><dd class="mono">${
+      model.contractAddress === null
+        ? `<span class="muted">no contract configured</span>`
+        : esc(model.contractAddress)
+    }</dd></div>
+  </dl>`;
 }
 
 function renderFeed(decisions: readonly CoinDecision[], shop: ShopIdentity): string {
@@ -272,6 +387,63 @@ h1{margin:0 0 1rem;font-size:clamp(2rem,5vw,2.875rem);line-height:1.08;letter-sp
 .lede{margin:0;font-size:1.0625rem;color:var(--muted);max-width:38rem}
 .lede em{color:var(--ink);font-style:normal;font-weight:600}
 
+/* --- the proof strip -----------------------------------------------------
+   Borrowed in structure from a block explorer's contract header: labelled
+   monospace key/values, everything linked out. Not borrowed: the explorer's
+   dark canvas, which would make this page dark by default for no reason.   */
+.proof{margin-block-start:2.5rem;border:1px solid var(--border-strong);border-radius:14px;overflow:hidden;background:var(--bg)}
+.proof__head{display:flex;align-items:baseline;justify-content:space-between;gap:1rem;flex-wrap:wrap;
+  padding:0.875rem 1.25rem;border-block-end:1px solid var(--border);background:var(--surface)}
+.proof__title{margin:0;font-size:0.9375rem;font-weight:650;letter-spacing:-0.015em}
+.proof__read{margin:0;font-size:0.8125rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.proof__read a{color:var(--blue);text-decoration:none}
+.proof__read a:hover{text-decoration:underline}
+.proof__sep{color:var(--border-strong);margin:0 0.375rem}
+.proof__none{margin:0;padding:1.25rem;font-size:0.875rem;color:var(--muted)}
+.proof--none{border-style:dashed}
+.proof__grid{display:grid;grid-template-columns:repeat(4,1fr);border-block-end:1px solid var(--border)}
+.pf{padding:0.875rem 1.25rem;border-inline-end:1px solid var(--border);display:flex;flex-direction:column;gap:0.25rem;min-width:0}
+.pf:last-child{border-inline-end:0}
+.pf__k{font-size:0.6875rem;text-transform:uppercase;letter-spacing:0.07em;color:var(--faint)}
+.pf__v{font-size:0.9375rem;font-weight:600;display:flex;align-items:center;gap:0.4375rem;overflow-wrap:anywhere}
+.pf__v.mono{font-size:0.875rem;font-weight:550}
+
+.meter{padding:1.125rem 1.25rem 1.25rem}
+.meter__top{display:flex;align-items:baseline;gap:0.5rem;flex-wrap:wrap}
+.meter__left{font-size:1.75rem;font-weight:680;letter-spacing:-0.03em;line-height:1}
+.meter__of{font-size:0.875rem;color:var(--muted)}
+.meter__track{margin-block-start:0.75rem;block-size:0.5rem;border-radius:999px;background:var(--surface);overflow:hidden}
+/* The fill is spend, not budget: the bar grows as authority is used up. */
+.meter__fill{block-size:100%;background:var(--ink);border-radius:999px;transition:inline-size 400ms ease}
+.meter__note{margin:0.625rem 0 0;font-size:0.8125rem;color:var(--muted)}
+.hashes{display:grid;grid-template-columns:1fr 1fr;gap:0;margin:0;border-block-start:1px solid var(--border)}
+.hashes>div{padding:0.75rem 1.25rem;border-inline-end:1px solid var(--border);min-width:0}
+.hashes>div:last-child{border-inline-end:0}
+.hashes dt{margin:0 0 0.1875rem;font-size:0.6875rem;text-transform:uppercase;letter-spacing:0.07em;color:var(--faint)}
+.hashes dd{margin:0;font-size:0.75rem;color:var(--muted);overflow-wrap:anywhere}
+
+.ident{display:grid;grid-template-columns:repeat(4,1fr);gap:0;margin:0;border-block-start:1px solid var(--border);background:var(--surface)}
+.ident>div{padding:0.75rem 1.25rem;border-inline-end:1px solid var(--border);min-width:0}
+.ident>div:last-child{border-inline-end:0}
+.ident dt{margin:0 0 0.1875rem;font-size:0.6875rem;text-transform:uppercase;letter-spacing:0.07em;color:var(--faint)}
+.ident dd{margin:0;font-size:0.75rem;color:var(--muted);overflow-wrap:anywhere}
+
+.foot__nav{display:flex;flex-wrap:wrap;gap:0 1.5rem;margin-block-start:0.75rem}
+.foot__nav a{font-size:0.8125rem;color:var(--blue);text-decoration:none}
+.foot__nav a:hover{text-decoration:underline}
+
+@media (max-width:860px){
+  .proof__grid{grid-template-columns:repeat(2,1fr)}
+  .pf:nth-child(2n){border-inline-end:0}
+  .pf:nth-child(-n+2){border-block-end:1px solid var(--border)}
+  .hashes{grid-template-columns:1fr}
+  .hashes>div{border-inline-end:0;border-block-end:1px solid var(--border)}
+  .hashes>div:last-child{border-block-end:0}
+  .ident{grid-template-columns:1fr 1fr}
+  .ident>div:nth-child(2n){border-inline-end:0}
+  .ident>div:nth-child(-n+2){border-block-end:1px solid var(--border)}
+}
+
 .facts{display:grid;grid-template-columns:1.7fr 0.6fr 1.3fr 0.8fr;gap:0;margin:2rem 0 0;border:1px solid var(--border);border-radius:12px;overflow:hidden}
 .facts>div{padding:0.875rem 1rem;border-inline-end:1px solid var(--border)}
 .facts>div:last-child{border-inline-end:0}
@@ -349,6 +521,35 @@ const SCRIPT = `
   var feed=document.getElementById('feed');
   var nOk=document.getElementById('n-allowed');
   var nNo=document.getElementById('n-refused');
+  var readAt=null;
+  function id(x){return document.getElementById(x);}
+  function put(x,text){var n=id(x);if(n&&text!=null)n.textContent=text;}
+  function ago(ms){
+    var s=Math.max(0,Math.round(ms/1000));
+    if(s<2)return 'just now';
+    if(s<60)return s+' seconds ago';
+    var m=Math.round(s/60);
+    return m===1?'a minute ago':m+' minutes ago';
+  }
+  function tick(){if(readAt!==null)put('proof-age',ago(Date.now()-readAt));}
+  /* The strip's own numbers, from the same poll the feed uses. If a read
+     fails the values are left exactly as they were and the age keeps
+     counting, so a stale number is visibly stale rather than quietly wrong. */
+  function strip(p){
+    if(!p)return;
+    readAt=Date.parse(p.readAt)||Date.now();
+    put('pf-id',p.relationshipId);
+    put('pf-state',p.state);
+    put('pf-lease',p.leaseWords);
+    put('pf-remaining',p.remaining);
+    put('pf-cap',p.cap);
+    put('pf-spent',p.spent);
+    var dot=id('pf-state');
+    if(dot&&dot.previousElementSibling)dot.previousElementSibling.className='dot dot--'+(p.live?'live':'idle');
+    var fill=id('pf-fill');
+    if(fill)fill.style.inlineSize=Math.max(0,Math.min(100,Math.round(p.used*100)))+'%';
+    tick();
+  }
   if(!feed)return;
   var PHASE={verify:'before verifying',settle:'before the money moved',record:'booking the spend',action:'action, no payment'};
   function el(tag,cls,text){var n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n;}
@@ -381,10 +582,11 @@ const SCRIPT = `
   function poll(){
     fetch('/coin/decisions',{headers:{accept:'application/json'}})
       .then(function(r){return r.ok?r.json():null})
-      .then(function(d){if(d)draw(d)})
+      .then(function(d){if(d){draw(d);strip(d.proof)}})
       .catch(function(){/* the shop is more important than its dashboard */});
   }
   setInterval(poll,1500);
+  setInterval(tick,1000);
   poll();
 })();
 `;

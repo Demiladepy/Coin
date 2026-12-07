@@ -19,6 +19,7 @@ import { readFileSync } from "node:fs";
 import { ConcordiumGRPCNodeClient, credentials } from "@concordium/web-sdk/nodejs";
 import { ContractAddress } from "@concordium/web-sdk";
 import { CoinContractClient, moduleSchemaBytes } from "@coin/contract-client";
+import { formatAmount } from "@coin/authority";
 import type { CoinAuthorityDeps, RelationshipStatus, SpendRecord } from "@coin/authority";
 import type { CoinTerms } from "@coin/policy";
 import { HostedAgentRegistry, agentActiveCheck, registryNetworkOf } from "@coin/registry";
@@ -27,6 +28,7 @@ import { DecisionLog, coinGuard, issueActionToken } from "@coin/shop";
 import { InMemoryStore, ReceiptBook, receiptKeyFromSeed, signerFromPem } from "@coin/receipts";
 import { createApp } from "./app.js";
 import type { ShopIdentity } from "./catalogue.js";
+import type { ProofSnapshot } from "./page.js";
 
 /** Concordium testnet's genesis hash, the CAIP-2 reference for this chain. */
 export const TESTNET_GENESIS = "4221332d34e1694168c2a0c0b3fd0f27";
@@ -54,6 +56,61 @@ export function parseContract(text: string): ContractAddress.Type {
 /** Read the terms the chain committed to. Shipped for the demo; see docs/terms.json. */
 export function readTerms(path: string): CoinTerms {
   return JSON.parse(readFileSync(path, "utf8")) as CoinTerms;
+}
+
+/** CCDScan's permalink for a contract, so a reader can leave the page here. */
+export function ccdScanContractUrl(contract: string): string {
+  const [index = "0", subindex = "0"] = contract.split(",").map((part) => part.trim());
+  return (
+    "https://testnet.ccdscan.io/contracts?dcount=1&dentity=contract" +
+    `&dcontractAddressIndex=${index}&dcontractAddressSubIndex=${subindex}`
+  );
+}
+
+/** "6 days left", "ran out 2 days ago" — the lease in the words a human uses. */
+export function leaseWords(expiry: Date, now: Date = new Date()): string {
+  const seconds = Math.round((expiry.getTime() - now.getTime()) / 1000);
+  const past = seconds < 0;
+  const n = Math.abs(seconds);
+  const [value, unit] =
+    n < 3600
+      ? [Math.max(1, Math.round(n / 60)), "minute"]
+      : n < 86_400
+        ? [Math.round(n / 3600), "hour"]
+        : [Math.round(n / 86_400), "day"];
+  const words = `${value} ${unit}${value === 1 ? "" : "s"}`;
+  return past ? `ran out ${words} ago` : `${words} left`;
+}
+
+/**
+ * The relationship, shaped for the strip at the top of the shop's page.
+ *
+ * Formatting only. Every value is the contract's own, and `contractUrl` is a
+ * public explorer rather than anything this project serves, so a reader who
+ * distrusts the page has somewhere to go from every line of it.
+ */
+export function proofOf(
+  status: RelationshipStatus,
+  contract: string,
+  now: Date = new Date(),
+): ProofSnapshot {
+  const token = { decimals: status.decimals, tokenId: status.tokenId };
+  return {
+    contract,
+    relationshipId: status.id.toString(),
+    state: status.state,
+    live: status.live,
+    reason: status.reason,
+    remaining: formatAmount(status.remaining, token),
+    cap: formatAmount(status.cap, token),
+    spent: formatAmount(status.spentThisPeriod, token),
+    used: status.cap === 0n ? 0 : Number((status.spentThisPeriod * 10_000n) / status.cap) / 10_000,
+    leaseWords: leaseWords(status.leaseExpiry, now),
+    policyHash: status.policyHash,
+    consentAnchor: status.consentAnchor,
+    readAt: now.toISOString(),
+    contractUrl: ccdScanContractUrl(contract),
+  };
 }
 
 export function liveWorld(config: LiveConfig) {
@@ -248,6 +305,17 @@ export function createLiveApp(config: LiveConfig & { readonly secret: string }):
         ? "Derived from a seed that ships in this repository's public bundle, so every instance of this serverless shop signs with the same key and old receipts keep verifying. The seed being public means a receipt proves the shop's statement -- these terms, this cap, this remaining -- and proves nothing about who the shop is. A production shop holds a real key and publishes its rotations; see docs/09-mainnet.md."
         : "Derived from COIN_RECEIPT_SEED.",
     contractAddress: config.contract,
+    /**
+     * Read on every page load and every poll, not cached.
+     *
+     * A cached relationship would make the page's central claim — that the
+     * shop asks the chain rather than remembering an answer — false in exactly
+     * the place it is most prominently made.
+     */
+    proof: async () => {
+      const status = await world.deps.resolve(config.terms.agent, config.terms.shop.account);
+      return status === null ? null : proofOf(status, config.contract);
+    },
     extraRoutes: (live) => {
       /**
        * The facts a reader can check for themselves, as JSON.

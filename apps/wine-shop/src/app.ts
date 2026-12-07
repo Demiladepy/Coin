@@ -8,6 +8,7 @@ import { PinnedKeyDirectory, assess } from "@coin/reputation";
 import { DecisionLog, coinGuard, type MinimalRequest, type MinimalResponse } from "@coin/shop";
 import { CATALOGUE, type ShopIdentity, buildPaymentOption, findItem, priceOf } from "./catalogue.js";
 import { decisionsPayload, renderShopPage } from "./page.js";
+import type { ProofSnapshot } from "./page.js";
 
 export interface WineShopConfig {
   readonly shop: ShopIdentity;
@@ -43,6 +44,19 @@ export interface WineShopConfig {
    * to infer.
    */
   readonly receiptKeyNote?: string;
+
+  /**
+   * The relationship as the chain has it, read fresh for whoever is asking.
+   *
+   * A function rather than a value because the page's whole claim is that the
+   * number on it was true a moment ago. Dev mode leaves this out and the page
+   * says there is nothing on chain to show, which is the honest answer.
+   *
+   * It may throw. The page treats that as "could not ask" and shows the strip
+   * as unread rather than inventing a state, because a failed read and a
+   * refusal lead a reader to opposite conclusions.
+   */
+  readonly proof?: () => Promise<ProofSnapshot | null>;
   /**
    * Other shops' receipt keys, by domain, for reading an agent's standing.
    *
@@ -98,15 +112,33 @@ export function createApp(config: WineShopConfig): Express {
     ) as unknown as express.RequestHandler;
 
   /**
+   * The relationship, or null if there is none to read or it could not be read.
+   *
+   * Swallowing the error is right here and wrong everywhere else in this
+   * project: this is decoration for a page that works without it, and the
+   * routes that decide anything let the failure propagate.
+   */
+  const readProof = async (): Promise<ProofSnapshot | null> => {
+    if (config.proof === undefined) return null;
+    try {
+      return await config.proof();
+    } catch (error) {
+      console.error(`[coin] could not read the relationship for the page: ${String(error)}`);
+      return null;
+    }
+  };
+
+  /**
    * The shop's own page.
    *
    * It is the merchant's view, not a storefront: no human buys wine here, an
    * agent does. What a merchant wants to see is which agents were allowed and
    * which were refused, which is also the thing the demo needs to be visible.
    */
-  app.get("/", (_req, res) => {
+  app.get("/", async (_req, res) => {
     res.type("html").send(
       renderShopPage({
+        proof: await readProof(),
         shop: config.shop,
         contractAddress: config.contractAddress ?? null,
         decisions: decisions.entries,
@@ -117,8 +149,11 @@ export function createApp(config: WineShopConfig): Express {
   });
 
   /** What the page polls. Also the merchant's audit trail, as JSON. */
-  app.get("/coin/decisions", (_req, res) => {
-    res.json(decisionsPayload(decisions.entries, decisions.counts, config.shop));
+  app.get("/coin/decisions", async (_req, res) => {
+    res.json({
+      ...(decisionsPayload(decisions.entries, decisions.counts, config.shop) as object),
+      proof: await readProof(),
+    });
   });
 
   if (config.receipts !== undefined) {

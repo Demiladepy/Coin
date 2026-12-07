@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { CoinDecision } from "@coin/shop";
 import { DecisionLog } from "@coin/shop";
 import type { ShopIdentity } from "../src/catalogue.js";
+import type { ProofSnapshot } from "../src/page.js";
 import { decisionsPayload, esc, phaseWords, renderShopPage } from "../src/page.js";
+import { ccdScanContractUrl, leaseWords, proofOf } from "../src/live.js";
 
 const shop: ShopIdentity = {
   account: "4FmiTW2L4RvCsSVTjFAavYvrgnPLGNj43eiwPYmbhNqtAcMbWW",
@@ -27,10 +29,28 @@ function decision(overrides: Partial<CoinDecision> = {}): CoinDecision {
   };
 }
 
+const proof: ProofSnapshot = {
+  contract: "1234,0",
+  relationshipId: "7",
+  state: "Active",
+  live: true,
+  reason: "active",
+  remaining: "24.00 EURR",
+  cap: "60.00 EURR",
+  spent: "36.00 EURR",
+  used: 0.6,
+  leaseWords: "6 days left",
+  policyHash: "a".repeat(64),
+  consentAnchor: "b".repeat(64),
+  readAt: "2026-12-07T10:00:00.000Z",
+  contractUrl: "https://testnet.ccdscan.io/contracts?x=1",
+};
+
 function page(decisions: readonly CoinDecision[] = []) {
   const log = new DecisionLog();
   for (const d of [...decisions].reverse()) log.record(d);
   return renderShopPage({
+    proof,
     shop,
     contractAddress: "1234,0",
     decisions: log.entries,
@@ -59,6 +79,7 @@ describe("the shop page", () => {
 
   it("says plainly when there is no contract configured", () => {
     const html = renderShopPage({
+      proof: null,
       shop,
       contractAddress: null,
       decisions: [],
@@ -119,6 +140,7 @@ describe("the shop page", () => {
 
   it("cannot be injected through the shop's own domain", () => {
     const html = renderShopPage({
+      proof: null,
       shop: { ...shop, domain: "</title><script>x</script>" },
       contractAddress: null,
       decisions: [],
@@ -194,5 +216,109 @@ describe("phase words", () => {
     expect(phaseWords("verify")).toBe("before verifying");
     expect(phaseWords("settle")).toBe("before the money moved");
     expect(phaseWords("action")).toBe("action, no payment");
+  });
+});
+
+describe("the proof strip", () => {
+  it("shows the relationship the shop enforces, with somewhere to check it", () => {
+    const html = page();
+    expect(html).toContain("The relationship this shop enforces");
+    expect(html).toContain("24.00 EURR");
+    expect(html).toContain("left of <span id=\"pf-cap\">60.00 EURR</span>");
+    expect(html).toContain("6 days left");
+    expect(html).toContain("https://testnet.ccdscan.io/contracts?x=1");
+    // The bar is spend, not budget: it grows as authority is used up.
+    expect(html).toContain("inline-size:60%");
+  });
+
+  it("commits to the hashes, because they are what makes the rest checkable", () => {
+    const html = page();
+    expect(html).toContain("a".repeat(64));
+    expect(html).toContain("b".repeat(64));
+  });
+
+  it("says there is nothing on chain rather than showing an empty strip", () => {
+    const html = renderShopPage({
+      proof: null,
+      shop,
+      contractAddress: null,
+      decisions: [],
+      counts: { allowed: 0, refused: 0 },
+      live: false,
+    });
+    expect(html).toContain("every number on this page is invented");
+    // No meter, because there is no cap on chain to draw one against.
+    expect(html).not.toContain('id="pf-fill"');
+    // The shop still says who it is: that half is not the chain's to supply.
+    expect(html).toContain(shop.account);
+  });
+
+  it("links the owner's side, so the two pages are one product", () => {
+    expect(page()).toContain('href="/owner"');
+  });
+});
+
+describe("the lease, in words", () => {
+  const at = new Date("2026-12-07T12:00:00.000Z");
+
+  it("counts days ahead", () => {
+    expect(leaseWords(new Date("2026-12-13T12:00:00.000Z"), at)).toBe("6 days left");
+  });
+
+  it("says one day without pluralising it", () => {
+    expect(leaseWords(new Date("2026-12-08T12:00:00.000Z"), at)).toBe("1 day left");
+  });
+
+  it("drops to hours and then minutes as it gets close", () => {
+    expect(leaseWords(new Date("2026-12-07T15:00:00.000Z"), at)).toBe("3 hours left");
+    expect(leaseWords(new Date("2026-12-07T12:20:00.000Z"), at)).toBe("20 minutes left");
+  });
+
+  it("does not round a lapsed lease into the future", () => {
+    expect(leaseWords(new Date("2026-12-05T12:00:00.000Z"), at)).toBe("ran out 2 days ago");
+    expect(leaseWords(new Date("2026-12-07T11:59:59.000Z"), at)).toBe("ran out 1 minute ago");
+  });
+});
+
+describe("the snapshot the strip is built from", () => {
+  const status = {
+    id: 5n,
+    agent: "3buWsU2Sg83ouiiod9v6hhbpmnAGwUBZ7EtcMMeCHLNyJKaxwN",
+    shop: shop.account,
+    owner: "4keU5xbgWdA6QdTsTBAUPV48cVgFjtmJJf8ujmJb32e2K7Xk6Y",
+    state: "Active",
+    live: true,
+    reason: "active",
+    cap: 60_000_000n,
+    spentThisPeriod: 36_000_000n,
+    remaining: 24_000_000n,
+    tokenId: "CCD",
+    decimals: 6,
+    policyHash: "c".repeat(64),
+    consentAnchor: "d".repeat(64),
+    leaseExpiry: new Date("2026-12-13T12:00:00.000Z"),
+    periodEnd: new Date("2026-12-31T00:00:00.000Z"),
+    settledCount: 2n,
+  };
+
+  it("formats with the token's own decimals and nothing else", () => {
+    const p = proofOf(status as never, "13270,0", new Date("2026-12-07T12:00:00.000Z"));
+    expect(p.remaining).toBe("24.000000 CCD");
+    expect(p.cap).toBe("60.000000 CCD");
+    expect(p.spent).toBe("36.000000 CCD");
+    expect(p.used).toBeCloseTo(0.6, 4);
+    expect(p.leaseWords).toBe("6 days left");
+    expect(p.relationshipId).toBe("5");
+  });
+
+  it("divides by a zero cap without producing NaN on the page", () => {
+    const p = proofOf({ ...status, cap: 0n, spentThisPeriod: 0n } as never, "13270,0");
+    expect(p.used).toBe(0);
+  });
+
+  it("points at the explorer, not at anything this project serves", () => {
+    expect(ccdScanContractUrl("13270,0")).toContain("dcontractAddressIndex=13270");
+    expect(ccdScanContractUrl("13270,0")).toContain("dcontractAddressSubIndex=0");
+    expect(ccdScanContractUrl("13270,0")).toMatch(/^https:\/\/testnet\.ccdscan\.io\//);
   });
 });
