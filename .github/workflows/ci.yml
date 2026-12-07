@@ -1,0 +1,60 @@
+# The test counts in the README, run in public.
+#
+# "597 tests pass" is not a claim a reader can check by reading. This workflow
+# exists so the badge on the README points at a run anybody can open, with the
+# count in its log.
+#
+# The Rust contract tests are a separate job because they need the
+# wasm32v1-none target and cargo-concordium, and because a green TypeScript
+# suite should not be hidden behind a toolchain install.
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  typescript:
+    name: 597 TypeScript tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: typecheck
+        # strict + exactOptionalPropertyTypes + verbatimModuleSyntax, every
+        # project. A README that claims this should be made to prove it.
+        run: pnpm -r typecheck
+      - run: pnpm -r build
+      - run: pnpm -r test
+
+  contract:
+    name: 29 contract tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32v1-none
+      - name: install cargo-concordium
+        # The prebuilt binary rather than `cargo install`: building it from
+        # source pulls wasm-opt, which is slow here and refuses to link at all
+        # on some toolchains. See the environment traps in the README.
+        run: |
+          curl -sSL -o /usr/local/bin/cargo-concordium \
+            https://github.com/Concordium/concordium-smart-contract-tools/releases/download/releases/cargo-concordium/5.0.0/cargo-concordium-linux-amd64
+          chmod +x /usr/local/bin/cargo-concordium
+      - name: build the module
+        working-directory: contracts/coin-relationships
+        run: cargo concordium build --out concordium-out/module.wasm.v1
+      - name: the properties, one test each
+        working-directory: contracts/coin-relationships
+        run: cargo test --test tests

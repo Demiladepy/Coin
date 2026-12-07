@@ -1,3 +1,4 @@
+import type { RelationshipStatus } from "@coin/authority/browser";
 import { formatAmount } from "@coin/authority/browser";
 import { viewCoin } from "@coin/owner/browser";
 import type { Relationship } from "../data/store.js";
@@ -65,7 +66,11 @@ export function Dashboard({ relationships, now, onOpen, onNew }: DashboardProps)
                     <span className="group__title">{relationship.shopDomain}</span>
                     <span className="group__meta">
                       <span className={`dot dot--${view.face}`} />
-                      {stateWords(view.face, compactLease(relationship.status.leaseExpiry, now))}
+                      {stateWords(
+                        view.face,
+                        compactLease(relationship.status.leaseExpiry, now),
+                        relationship.status,
+                      )}
                     </span>
                   </span>
                   <span className="group__amount num">
@@ -93,14 +98,37 @@ export function Dashboard({ relationships, now, onOpen, onNew }: DashboardProps)
   );
 }
 
-/** The state in words. The dot is decoration; this is the state. */
-function stateWords(face: string, lease: string): string {
+/**
+ * The state in words. The dot is decoration; this is the state.
+ *
+ * A stopped relationship says *why* and names its id. "Stopped" alone made a
+ * list of past relationships read as a row of failures, which is the opposite
+ * of what they are: each one ended because the owner replaced it or withdrew
+ * it, and the contract keeps the entry precisely so a shop looking the pair up
+ * learns the reason instead of "not found".
+ */
+function stateWords(face: string, lease: string, status: RelationshipStatus): string {
   switch (face) {
     case "live":
     case "expiring":
-      return `Allowed · ${lease}`;
+      return `Allowed · ${lease} · #${status.id}`;
     case "pending":
-      return "Waiting for the shop";
+      return `Waiting for the shop · #${status.id}`;
+    default:
+      return `${stoppedWords(status.reason)} · #${status.id}`;
+  }
+}
+
+function stoppedWords(reason: RelationshipStatus["reason"]): string {
+  switch (reason) {
+    case "RevokedByOwner":
+      return "Stopped · you revoked it";
+    case "EndedByShop":
+      return "Stopped · the shop ended it";
+    case "LeaseExpired":
+      return "Stopped · the lease ran out";
+    case "AcceptWindowClosed":
+      return "Never started · the shop did not accept in time";
     default:
       return "Stopped";
   }

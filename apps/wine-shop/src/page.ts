@@ -87,7 +87,11 @@ export function renderShopPage(model: ShopPageModel): string {
           <span class="tally__n tally__n--no" id="n-refused">${model.counts.refused}</span> refused
         </p>
       </div>
-      <p class="hint">Every authority decision this shop has made, newest first. Live.</p>
+      <p class="hint">${
+        model.decisions.length > 0 && model.decisions.every((d) => d.origin === "self-check")
+          ? "Every authority decision this shop has made, newest first. Live. Nothing below was provoked by an agent yet &mdash; these are the three questions the shop asked itself when it started, against the real relationship."
+          : "Every authority decision this shop has made, newest first. Live."
+      }</p>
       <div id="feed" class="feed">${renderFeed(model.decisions, shop)}</div>
     </section>
 

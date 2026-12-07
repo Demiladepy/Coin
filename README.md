@@ -18,8 +18,8 @@ Built for the **Concordium Trusted Agents Hackathon**, December 2026.
 | **Live** | **https://coin-concordium.vercel.app** — the shop at `/`, the owner's dashboard at `/owner` |
 | **Contract** | [`13270,0`](https://testnet.ccdscan.io/contracts?dcount=1&dentity=contract&dcontractAddressIndex=13270&dcontractAddressSubIndex=0) on Concordium testnet |
 | **Agent** | [CIS-8004 token **1829**](https://agent-registry.concordium.com) — `JyP9UavkBYpLv6tjwdVxr` |
-| **Tests** | 597 TypeScript across 16 projects · 29 against the real Wasm module · 0 failures |
-| **Demo video** | _recorded 8 Dec — link here_ |
+| **Tests** | [![tests](https://github.com/Demiladepy/Coin/actions/workflows/ci.yml/badge.svg)](https://github.com/Demiladepy/Coin/actions/workflows/ci.yml) 597 TypeScript across 16 projects · 29 against the real Wasm module · 0 failures |
+| **Demo video** | _link here_ |
 | **Deck** | _link here_ |
 
 ---
@@ -38,7 +38,10 @@ fixture. It will tell you relationship **5** is Active, its cap is 60 CCD, and
 36 CCD of it is spent.
 
 Now make the shop allow something, and refuse something, using the same
-authority:
+authority. The token route is a stand-in — a shop issues one at the agent's last
+payment, and there is no payment to hang it on while settlement is unconfigured,
+so this shop hands one to anybody. It grants nothing: the guard re-reads the
+contract on every request, so you are refused exactly what the agent is refused.
 
 ```powershell
 $t = (curl -s https://coin-concordium.vercel.app/coin/action-token | ConvertFrom-Json).token
@@ -52,8 +55,11 @@ not in the token — the shop re-reads the relationship from the contract on eve
 request and asks the policy the owner hashed into it.
 
 Then open [`/owner`](https://coin-concordium.vercel.app/owner), which reads the
-same row of the same contract through a completely different code path. If the
-two ever disagreed, you would see it there.
+same row of the same contract with a separately written client — a browser one
+over gRPC-web, against the server's node client. Both ultimately make an
+`invokeContract` read, so this buys consistency rather than independence: it
+catches a stale cache or a decoding bug, not a lying contract. For *that*, the
+hashes below go to CCDScan, which is nobody's code here.
 
 ---
 
@@ -101,7 +107,10 @@ x402 payment on Concordium already names both parties — the scheme makes
 `signedTransaction.header.sender` authoritative and `payTo` is in the payment
 requirements — so `resolve(agent, shop)` finds the relationship without the
 agent's help. **An unmodified x402 agent is governed without being asked to
-cooperate.** That is the design's whole point.
+cooperate.** That is the design's whole point — and it is a design claim: the
+extension and all eight checks are exercised in rehearsal against the real code,
+and have not yet run against the live facilitator. The one API key that would
+close that is the first row of "what is not finished" below.
 
 ### Coin does not fork x402, and does not run a facilitator
 
@@ -140,8 +149,9 @@ becomes an outage.
 
 ## What is on chain, and provable right now
 
-Every hash below is a finalised transaction on Concordium testnet. Click any of
-them.
+Every hash below is a finalised transaction on Concordium testnet, and all of
+them belong to **relationship 5** — the one `/coin/live` and `/owner` are showing
+right now. Click any of them.
 
 | what | transaction |
 |---|---|
@@ -149,8 +159,8 @@ them.
 | A verifier anchored a verification record | [`575c4c65…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=575c4c655c4d867b0f6a27c8d9138ea9c67ca7b5fd088fd63cf4d610e07052aa) — `REGISTER_DATA`, 77 bytes of CBOR, `coin-vaa-1:<record hash>` |
 | The owner created the relationship, naming that consent | [`9719cec2…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=9719cec2ffd14dab81df64784466bb617b6ab21cb3d5641a97c43c6ea433c8fd) |
 | The shop accepted — the second signature | [`f5526f47…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=f5526f4775c6e6362652bd00c5d5a02bf32aacf0ef1abad173b8f5e86891fe1c) |
-| The agent paid the shop 18 CCD | [`df0a317d…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=df0a317db5bba403fd77de00d606b40226a86fb6bbae696ada8c76ef825c26b7) |
-| The facilitator booked it against the cap | [`a13e811a…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=a13e811a264b1f17b2fac2583b8d48f77e25d4b533202c048d8d6a39ba7a260b) |
+| The agent paid the shop 18 CCD | [`df0a317d…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=df0a317db5bba403fd77de00d606b40226a86fb6bbae696ada8c76ef825c26b7) — a direct transfer, **not** an x402 settlement; see "what is not finished" |
+| The named facilitator booked it against the cap | [`a13e811a…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=a13e811a264b1f17b2fac2583b8d48f77e25d4b533202c048d8d6a39ba7a260b) |
 | **A spend the contract refused — `OverCap`** | [`09505fad…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=09505fad1c6dc341b63ef9e2cdc90a668d053b401873a941e7eaddb84c32fc6a) |
 | A revoke, immediate and terminal | [`7e017907…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=7e01790703d034ff72dcf48a790d3b24184dcfbeed6156d82c37ba8cdb4fca38) |
 
@@ -204,6 +214,11 @@ pnpm -r test
 cd contracts/coin-relationships; cargo test --test tests
 ```
 
+Or do not take my word for the count: the badge above links to
+[the workflow](https://github.com/Demiladepy/Coin/actions/workflows/ci.yml),
+which runs `pnpm -r typecheck`, `pnpm -r build`, `pnpm -r test` and the contract
+tests on every push. The counts are in its log.
+
 ---
 
 ## Which Concordium components Coin uses
@@ -211,10 +226,10 @@ cd contracts/coin-relationships; cargo test --test tests
 | component | how, and where in this repository |
 |---|---|
 | **Smart contracts** (`concordium-std` 11, `wasm32v1-none`, `no_std`) | The relationship contract itself — authority lives here and nowhere else. [`contracts/coin-relationships/src/lib.rs`](contracts/coin-relationships/src/lib.rs) |
-| **x402 payments** | The tenth rule as a resource-server extension around Concordium's hosted facilitator. [`packages/shop/src/extension.ts`](packages/shop/src/extension.ts), [`specs/extensions/coin-authority.md`](specs/extensions/coin-authority.md) |
-| **Sponsored transactions** | The shop names the facilitator at accept, and only that account may book spends — so the party paying the fee is never the party being metered. [`contracts/coin-relationships/src/lib.rs`](contracts/coin-relationships/src/lib.rs), test `only_the_named_facilitator_records_spend` |
+| **x402 payments** | The tenth rule as a resource-server extension around Concordium's hosted facilitator. [`packages/shop/src/extension.ts`](packages/shop/src/extension.ts), [`specs/extensions/coin-authority.md`](specs/extensions/coin-authority.md). **Rehearsal only** — built and tested against upstream's interface, not yet run against the live facilitator |
+| **Sponsored transactions** | The shop names the facilitator at accept, and only that account may book spends — so the party paying the fee is never the party being metered. [`contracts/coin-relationships/src/lib.rs`](contracts/coin-relationships/src/lib.rs), test `only_the_named_facilitator_records_spend`. The role separation is enforced on chain and the spends above were booked by it; a *sponsored* x402 transfer awaits the same facilitator key |
 | **CIS-8004 Agent Registry** | Check 10.6 reads the live registry, and the token id is inside the signed terms so an impostor with a valid entry is still refused. [`packages/registry`](packages/registry) (47 tests), `scripts/check-coin-agent.mjs` |
-| **Concordium ID / Verify & Access** | A verifier anchors a predicate-only verification record with `REGISTER_DATA`; the consent document names that anchor; the contract stores the consent hash. A stranger walks the whole chain with no keys. [`packages/consent`](packages/consent) (40 tests), `scripts/check-live-consent.mjs` |
+| **Concordium ID / Verify & Access** | A verifier anchors a predicate-only verification record with `REGISTER_DATA`; the consent document names that anchor; the contract stores the consent hash. A stranger walks the whole chain with no keys. [`packages/consent`](packages/consent) (40 tests), `scripts/check-live-consent.mjs`. The anchoring and all four links are live; the **predicates are asserted by the verifier**, not proved by a zero-knowledge session |
 | **CCDScan / public node** | Every verification script reads the chain through the public gRPC node or the public explorer, with no account. [`packages/contract-client`](packages/contract-client) |
 
 **Not claimed:** PLT (the contract is token-agnostic `u128` and would take a PLT
@@ -439,8 +454,9 @@ finding is worse than the telling.
 
 | | |
 |---|---|
+| **x402 settlement has not run against the live facilitator** | The largest gap in the submission, and it is one API key wide. `POST /orders` on the deployment answers `503` and says why, because a faked settlement would make everything else here worthless. What exists and is tested: the extension, all five hooks, the tenth rule run twice, the exactly-once `record_spend`, `AfterSettleAbortError` on an unrecorded spend, and signed receipts verified with upstream's own code. The refusal shown on chain above is the **contract's** `OverCap`, which is the deeper of the two checks; the extension's own refusal at `/verify` is rehearsal. |
+| **`/coin/action-token` is a stand-in for a payment** | A shop issues an action token when the agent pays. With settlement unconfigured there is no payment, so the deployed shop hands one to anyone who asks, and the route says so in its own answer. It is not a bypass: the guard re-reads the relationship from the contract on every request and asks the policy, so a stranger holding the token is refused exactly what the agent is refused, and a revoke refuses them both. |
 | **The identity predicates are asserted, not proved** | The verification record is written by the shop's backend acting as verifier, which is exactly where Verify & Access puts it, and the on-chain half is real and checkable. What has not run is a Concordium zero-knowledge session producing `age:over_18` from a holder's credential. That needs Verifier Service onboarding — a request, not a build. |
-| **x402 settlement has not run against the live facilitator** | The extension, the hooks, the refusals and the receipts all run in rehearsal against the real code. `POST /orders` on the deployment answers `503` and says why, because a faked settlement would make everything else here worthless. Blocked on one facilitator API key. |
 | **The registry entry does not route payment to the agent yet** | Agent 1829's `agentWallet` is still the owner account. `setAgentWallet` is a signed permit whose message layout is unpublished and which no interface exposes — finding #28. `check-coin-agent.mjs` prints the warning itself rather than relaxing the check to make a demo pass. |
 | **The watcher does not subscribe to registry events yet** | The refusal exists and is tested; the subscription does not. |
 

@@ -100212,7 +100212,7 @@ function renderShopPage(model) {
           <span class="tally__n tally__n--no" id="n-refused">${model.counts.refused}</span> refused
         </p>
       </div>
-      <p class="hint">Every authority decision this shop has made, newest first. Live.</p>
+      <p class="hint">${model.decisions.length > 0 && model.decisions.every((d4) => d4.origin === "self-check") ? "Every authority decision this shop has made, newest first. Live. Nothing below was provoked by an agent yet &mdash; these are the three questions the shop asked itself when it started, against the real relationship." : "Every authority decision this shop has made, newest first. Live."}</p>
       <div id="feed" class="feed">${renderFeed(model.decisions, shop)}</div>
     </section>
 
@@ -100893,7 +100893,8 @@ function createLiveApp(config2) {
           }),
           relationshipId: status.id.toString(),
           leaseExpiry: status.leaseExpiry.toISOString(),
-          note: "A shop issues this at the agent's last payment. The guard re-reads the chain regardless, so a revoke still refuses this token.",
+          warning: "This route is a stand-in, not the mechanism. A shop issues an action token at the agent's LAST PAYMENT; there is no payment to hang one on while POST /orders answers 503, so this shop hands one to anybody who asks.",
+          why_that_is_safe: "It grants nothing. The guard re-reads the relationship from the contract on every request and asks the policy hashed into it, so a stranger holding this token is refused exactly what the agent is refused -- and a revoke refuses them both. Try it: the two routes below use this same token and disagree.",
           try: [
             "GET  /orders                     \u2014 an action the owner allowed",
             "POST /orders/ord_1/address       \u2014 an action the owner forbade"

@@ -400,7 +400,13 @@ export function createLiveApp(config: LiveConfig & { readonly secret: string }):
           }),
           relationshipId: status.id.toString(),
           leaseExpiry: status.leaseExpiry.toISOString(),
-          note: "A shop issues this at the agent's last payment. The guard re-reads the chain regardless, so a revoke still refuses this token.",
+          warning:
+            "This route is a stand-in, not the mechanism. A shop issues an action token at the agent's LAST PAYMENT; " +
+            "there is no payment to hang one on while POST /orders answers 503, so this shop hands one to anybody who asks.",
+          why_that_is_safe:
+            "It grants nothing. The guard re-reads the relationship from the contract on every request and asks the policy " +
+            "hashed into it, so a stranger holding this token is refused exactly what the agent is refused -- and a revoke " +
+            "refuses them both. Try it: the two routes below use this same token and disagree.",
           try: [
             "GET  /orders                     — an action the owner allowed",
             "POST /orders/ord_1/address       — an action the owner forbade",
