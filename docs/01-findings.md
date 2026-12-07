@@ -998,3 +998,88 @@ itself rather than passing quietly:
 The check is correct and currently unsatisfiable through the supported path.
 That is worth saying out loud rather than quietly relaxing the check to make a
 demo pass — the refusal is the product.
+
+## 29. A Buffer's `.buffer` is the allocator's, not the data's
+
+Found on 7 December 2026, deploying the shop against the real contract.
+
+Every chain read from the deployed function failed with:
+
+```
+could not serialize the parameter for resolve:
+Unable to serialize parameters, due to: Missing Schema Version
+```
+
+The schema was right there, hard-coded in `packages/contract-client/src/schema.ts`
+and verified against the contract. It worked on my machine. It failed on Vercel.
+
+The line was:
+
+```ts
+moduleSchema: Buffer.from(MODULE_SCHEMA_BASE64, "base64").buffer as ArrayBuffer
+```
+
+`Buffer.from` for a small enough payload takes a slice of Node's 8 KiB
+allocation pool. `.buffer` then hands back **the whole pool**, at offset zero,
+not the 6,617 bytes that were decoded. The schema parser reads the first four
+bytes of whatever happened to be allocated before it, finds no version tag, and
+says so. Whether pooling kicks in depends on the decoded size against
+`Buffer.poolSize >>> 1`, which is why the same code was fine locally and wrong
+in the deployment — the *build* changes which side of the line you land on.
+
+The `as ArrayBuffer` cast is what let it through review. The type was already
+`ArrayBuffer`; the cast was only silencing `ArrayBufferLike`, and in doing so it
+silenced the one place a reader might have paused.
+
+**The fix** is the helper the package already exported for exactly this,
+`moduleSchemaBytes()`, which builds a `Uint8Array` of the right length and
+returns *its* buffer. The general rule: never pass a Buffer's `.buffer` to
+anything. Pass `buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length)`,
+or do not go through a Buffer at all.
+
+**Why it is in here rather than just fixed.** This is the second bug in this
+project of the form "valid-looking value, accepted by the type system, wrong at
+the byte level, only on the deployed path" — the first was u64 as a JSON string.
+Both were invisible to tests because the tests mock the chain. Neither would
+have been caught by a stricter linter. The thing that caught both was running
+the deployed artifact and reading the error instead of the stack trace.
+
+## 30. A hash of a paraphrase is not a hash
+
+Found the same afternoon, and worse than the one above.
+
+The relationship on chain carried this as its Cedar policy:
+
+```
+permit(principal, action == Action::"pay", resource)
+when { resource.category == "wine" };
+```
+
+The policy the shop actually enforces, `WINE_SHOP_POLICY`, is twenty lines: pay
+for wine *or* groceries, view orders freely, forbid address changes, forbid
+refunds and payment-method changes. The one-liner was written into
+`scripts/anchor-consent.mjs` as a stand-in and never replaced.
+
+Two things were wrong with it, and only the second one was visible.
+
+It reads `resource.category`, while the guard evaluates `context.category`. So
+the permit never matched anything and the relationship forbade **every** action
+including the payment it was written to allow. That is the visible half, and it
+showed up the moment the live shop answered `GET /orders` with
+`policy_denied` — the route whose whole purpose in the demo is to be the
+*allowed* one.
+
+The invisible half is the point. `policy_hash` on chain was a correct SHA-256 of
+a document nobody enforced. The hash verified. The anchor verified. The consent
+named the anchor and the anchor named the record. Every link in the chain this
+project exists to build held perfectly — around a policy that was not the
+policy. A hash commits you to bytes, not to meaning, and there is no amount of
+cryptography that notices the difference.
+
+**The fix** is three characters of import: `anchor-consent.mjs` now pulls
+`WINE_SHOP_POLICY` from `@coin/policy`, the same string the guard compiles. The
+rule it implies is larger than the fix: anything that gets hashed into a
+commitment must be *the* object, imported from where it lives, never a copy
+typed into the script that does the hashing.
+
+Relationship 5 carries the real one.

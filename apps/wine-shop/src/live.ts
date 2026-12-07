@@ -18,7 +18,7 @@
 import { readFileSync } from "node:fs";
 import { ConcordiumGRPCNodeClient, credentials } from "@concordium/web-sdk/nodejs";
 import { ContractAddress } from "@concordium/web-sdk";
-import { CoinContractClient, MODULE_SCHEMA_BASE64 } from "@coin/contract-client";
+import { CoinContractClient, moduleSchemaBytes } from "@coin/contract-client";
 import type { CoinAuthorityDeps, RelationshipStatus, SpendRecord } from "@coin/authority";
 import type { CoinTerms } from "@coin/policy";
 import { HostedAgentRegistry, agentActiveCheck, registryNetworkOf } from "@coin/registry";
@@ -62,7 +62,14 @@ export function liveWorld(config: LiveConfig) {
   const client = new CoinContractClient({
     grpc,
     contract: parseContract(config.contract),
-    moduleSchema: Buffer.from(MODULE_SCHEMA_BASE64, "base64").buffer as ArrayBuffer,
+    // `moduleSchemaBytes()` rather than `Buffer.from(b64).buffer`. A Buffer's
+    // `.buffer` is the allocator's, not the data's: for anything Node decides
+    // to take from its pool it is an 8 KiB arena at some offset, so the schema
+    // parser reads whatever is next to it and says "Missing Schema Version".
+    // It worked locally and failed on Vercel, which is the worst version of
+    // this bug: pooling depends on the size, and the size depends on the
+    // build. See docs/01-findings.md.
+    moduleSchema: moduleSchemaBytes(),
     // No signer. The shop reads; it does not write.
   });
 
@@ -175,7 +182,23 @@ export function createLiveApp(config: LiveConfig & { readonly secret: string }):
        * the next route cannot be made to contradict.
        */
       live.get("/coin/live", async (_req, res) => {
-        const status = await world.deps.resolve(config.terms.agent, config.terms.shop.account);
+        let status: RelationshipStatus | null;
+        try {
+          status = await world.deps.resolve(config.terms.agent, config.terms.shop.account);
+        } catch (error) {
+          // A read that could not be made is not a refusal, and the difference
+          // matters enough to spell out rather than let Express turn into a
+          // bare 500. "Could not ask the chain" and "the chain said no" lead a
+          // reader to opposite conclusions about whether this project works.
+          res.status(502).json({
+            error: "could not read the contract",
+            contract: config.contract,
+            grpc: config.grpc ?? "grpc.testnet.concordium.com:20000",
+            detail: error instanceof Error ? error.message : String(error),
+            note: "The shop refuses nothing here. It failed to ask, which is a different thing from being told no.",
+          });
+          return;
+        }
         res.json({
           contract: config.contract,
           network: config.network ?? "testnet",
@@ -212,7 +235,16 @@ export function createLiveApp(config: LiveConfig & { readonly secret: string }):
        * one to a revoked relationship and the route still refuses.
        */
       live.get("/coin/action-token", async (_req, res) => {
-        const status = await world.deps.resolve(config.terms.agent, config.terms.shop.account);
+        let status: RelationshipStatus | null;
+        try {
+          status = await world.deps.resolve(config.terms.agent, config.terms.shop.account);
+        } catch (error) {
+          res.status(502).json({
+            error: "could not read the contract",
+            detail: error instanceof Error ? error.message : String(error),
+          });
+          return;
+        }
         if (status === null) {
           res.status(404).json({ error: "no relationship between this agent and this shop on chain" });
           return;
