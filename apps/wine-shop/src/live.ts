@@ -201,6 +201,47 @@ export function liveWorld(config: LiveConfig) {
  * money, and faking the settlement would be the single thing that would make
  * the rest of this worthless.
  */
+/**
+ * The strip's snapshot, read from the chain and held for three seconds.
+ *
+ * The page polls every 1.5s and there can be many readers, so reading per
+ * request would mean dozens of `invokeContract` calls a minute at a public
+ * node for one row that changes when a transaction lands. Three seconds is
+ * shorter than a block.
+ *
+ * It does not weaken what the page claims, and that is worth being precise
+ * about: `readAt` is the moment the chain actually answered, so the "read N
+ * ago" counter shows the age of the read rather than the age of the request.
+ * A cache that lied about this would be worse than no strip. The decisions
+ * the guard makes are not cached at all — those re-read the contract every
+ * time, which is where it matters.
+ */
+export function proofReader(
+  world: { readonly deps: CoinAuthorityDeps },
+  config: LiveConfig,
+  ttlMs = 3000,
+): () => Promise<ProofSnapshot | null> {
+  let held: { readonly at: number; readonly proof: ProofSnapshot | null } | null = null;
+  let inFlight: Promise<ProofSnapshot | null> | null = null;
+  return async () => {
+    const now = Date.now();
+    if (held !== null && now - held.at < ttlMs) return held.proof;
+    // One read in flight at a time, so a burst of polls does not become a
+    // burst of chain reads.
+    inFlight ??= (async () => {
+      try {
+        const status = await world.deps.resolve(config.terms.agent, config.terms.shop.account);
+        const proof = status === null ? null : proofOf(status, config.contract);
+        held = { at: Date.now(), proof };
+        return proof;
+      } finally {
+        inFlight = null;
+      }
+    })();
+    return inFlight;
+  };
+}
+
 export function createLiveApp(config: LiveConfig & { readonly secret: string }): Express {
   const world = liveWorld(config);
   const network = `ccd:${config.genesis ?? TESTNET_GENESIS}` as `${string}:${string}`;
@@ -305,17 +346,7 @@ export function createLiveApp(config: LiveConfig & { readonly secret: string }):
         ? "Derived from a seed that ships in this repository's public bundle, so every instance of this serverless shop signs with the same key and old receipts keep verifying. The seed being public means a receipt proves the shop's statement -- these terms, this cap, this remaining -- and proves nothing about who the shop is. A production shop holds a real key and publishes its rotations; see docs/09-mainnet.md."
         : "Derived from COIN_RECEIPT_SEED.",
     contractAddress: config.contract,
-    /**
-     * Read on every page load and every poll, not cached.
-     *
-     * A cached relationship would make the page's central claim — that the
-     * shop asks the chain rather than remembering an answer — false in exactly
-     * the place it is most prominently made.
-     */
-    proof: async () => {
-      const status = await world.deps.resolve(config.terms.agent, config.terms.shop.account);
-      return status === null ? null : proofOf(status, config.contract);
-    },
+    proof: proofReader(world, config),
     extraRoutes: (live) => {
       /**
        * The facts a reader can check for themselves, as JSON.

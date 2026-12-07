@@ -172,7 +172,7 @@ function renderProof(model: ShopPageModel): string {
   return `<section class="proof" id="proof">
   <div class="proof__head">
     <h2 class="proof__title">The relationship this shop enforces</h2>
-    <p class="proof__read">read <span id="proof-age">just now</span> from the chain
+    <p class="proof__read">read <span id="proof-age">just now</span> from the chain, live
       <span class="proof__sep">·</span>
       <a href="${esc(p.contractUrl)}" rel="noreferrer">check it on CCDScan</a></p>
   </div>

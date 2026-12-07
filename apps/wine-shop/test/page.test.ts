@@ -4,7 +4,7 @@ import { DecisionLog } from "@coin/shop";
 import type { ShopIdentity } from "../src/catalogue.js";
 import type { ProofSnapshot } from "../src/page.js";
 import { decisionsPayload, esc, phaseWords, renderShopPage } from "../src/page.js";
-import { ccdScanContractUrl, leaseWords, proofOf } from "../src/live.js";
+import { ccdScanContractUrl, leaseWords, proofOf, proofReader } from "../src/live.js";
 
 const shop: ShopIdentity = {
   account: "4FmiTW2L4RvCsSVTjFAavYvrgnPLGNj43eiwPYmbhNqtAcMbWW",
@@ -320,5 +320,75 @@ describe("the snapshot the strip is built from", () => {
     expect(ccdScanContractUrl("13270,0")).toContain("dcontractAddressIndex=13270");
     expect(ccdScanContractUrl("13270,0")).toContain("dcontractAddressSubIndex=0");
     expect(ccdScanContractUrl("13270,0")).toMatch(/^https:\/\/testnet\.ccdscan\.io\//);
+  });
+});
+
+describe("the strip's reader", () => {
+  const status = {
+    id: 5n,
+    agent: "a",
+    shop: shop.account,
+    owner: "o",
+    state: "Active",
+    live: true,
+    reason: "Live",
+    cap: 60_000_000n,
+    spentThisPeriod: 0n,
+    remaining: 60_000_000n,
+    tokenId: "CCD",
+    decimals: 6,
+    policyHash: "c".repeat(64),
+    consentAnchor: "d".repeat(64),
+    leaseExpiry: new Date("2026-12-13T12:00:00.000Z"),
+    periodEnd: new Date("2026-12-31T00:00:00.000Z"),
+    settledCount: 0n,
+  };
+
+  function reader(ttl: number) {
+    let reads = 0;
+    const read = proofReader(
+      {
+        deps: {
+          resolve: async () => {
+            reads += 1;
+            return status as never;
+          },
+        } as never,
+      },
+      { contract: "13270,0", terms: { agent: "a", shop: { account: shop.account } } } as never,
+      ttl,
+    );
+    return { read, reads: () => reads };
+  }
+
+  it("does not turn a polling page into a chain read per poll", async () => {
+    const { read, reads } = reader(3000);
+    await read();
+    await read();
+    await read();
+    expect(reads()).toBe(1);
+  });
+
+  it("collapses a burst of simultaneous polls into one read", async () => {
+    const { read, reads } = reader(3000);
+    await Promise.all([read(), read(), read()]);
+    expect(reads()).toBe(1);
+  });
+
+  it("reads again once the hold has lapsed", async () => {
+    const { read, reads } = reader(0);
+    await read();
+    await read();
+    expect(reads()).toBe(2);
+  });
+
+  it("stamps readAt with when the chain answered, not when it was asked", async () => {
+    const { read } = reader(10_000);
+    const first = await read();
+    await new Promise((done) => setTimeout(done, 20));
+    const second = await read();
+    // Same object, same timestamp: the age counter is counting from the read,
+    // which is the claim the strip makes.
+    expect(second?.readAt).toBe(first?.readAt);
   });
 });
