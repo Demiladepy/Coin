@@ -331,6 +331,7 @@ docs/CLAIMS.md                  every claim, and the artifact that backs it  <- 
 docs/01-findings.md             30 loopholes, gaps and design questions found while building
 docs/09-mainnet.md              the path from testnet to production
 docs/10-demo-script.md          the demo video, beat by beat
+docs/11-submission.md           the submission form, written out, and the checklist
 docs/LIVE.json                  every transaction hash, written by the scripts that sent them
 ```
 
