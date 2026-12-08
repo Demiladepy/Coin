@@ -1,12 +1,13 @@
 import express, { type Express, type Request, type Response } from "express";
 import type { CoinAuthorityDeps, RelationshipStatus } from "@coin/authority";
-import { formatAmount } from "@coin/authority";
-import { ACTIONS } from "@coin/policy";
+import { applyTenthRule, formatAmount } from "@coin/authority";
+import { ACTIONS, evaluateAction, policyHash } from "@coin/policy";
 import { DID_PATH, didWebDocument, didWebKid } from "@coin/receipts";
 import type { PublicKeyJwk, ReceiptBook } from "@coin/receipts";
 import { PinnedKeyDirectory, assess } from "@coin/reputation";
 import { DecisionLog, coinGuard, type MinimalRequest, type MinimalResponse } from "@coin/shop";
 import { CATALOGUE, type ShopIdentity, buildPaymentOption, findItem, priceOf } from "./catalogue.js";
+import { renderConsolePage } from "./console.js";
 import { decisionsPayload, renderShopPage } from "./page.js";
 import type { ProofSnapshot } from "./page.js";
 import { planSettlement } from "./settlement.js";
@@ -32,6 +33,22 @@ export interface WineShopConfig {
   readonly decisions?: DecisionLog;
   /** `<index>,<subindex>`, shown on the page so the claim can be checked. */
   readonly contractAddress?: string;
+  /**
+   * Which relationship this shop reads, so the console can print an id a
+   * viewer can look up on an explorer rather than take on trust.
+   */
+  readonly relationshipId?: string;
+  /**
+   * The agent the demo console asks about.
+   *
+   * The console is a page, so it cannot sign anything and has no agent of its
+   * own. Naming the agent here lets `/coin/would-you-allow` answer without a
+   * query string, which is the difference between a button and an instruction
+   * to construct a URL.
+   */
+  readonly demoAgent?: string;
+  /** True when this shop also serves `/coin/settlement`, which only the live one does. */
+  readonly settlementRoute?: boolean;
   /** The shop's book of signed offers and receipts, when it signs them. */
   readonly receipts?: ReceiptBook;
   /** True when the receipt key was generated at boot and dies with it. */
@@ -442,6 +459,159 @@ export function createApp(config: WineShopConfig): Express {
     });
   });
 
+  /**
+   * Would this shop allow a given order, and what did each rule read?
+   *
+   * The demo console's spine, and the one endpoint here that exists for the
+   * demo rather than for a merchant. It answers two different questions and
+   * keeps them apart on purpose:
+   *
+   * `verdict` is `applyTenthRule` itself, run against the real relationship
+   * with the real payment requirements for that sku. It is the decision, it
+   * short-circuits at the first refusal, and it is the same function the
+   * payment path calls. Nothing here re-implements it: finding 31 happened
+   * because a second copy of the wiring was the one nobody ran.
+   *
+   * `reads` is the facts the rules read, gathered independently, so that one
+   * refusal does not hide what the other rules would have said. When rule 10.6
+   * refuses because the Agent Registry routes the agent's payments elsewhere,
+   * a viewer can still see that the cap had room and the policy allowed the
+   * category -- which is the difference between "the shop is broken" and "a
+   * specific, named precondition is not met".
+   *
+   * `reads.policy` is not a restatement: it is `evaluateAction`, the function
+   * rule 10.8 calls, on the same terms. `reads.cap` is arithmetic over numbers
+   * the contract returned.
+   */
+  app.get("/coin/would-you-allow/:sku", async (req: Request, res: Response) => {
+    const item = findItem(String(req.params["sku"]));
+    if (item === undefined) {
+      res.status(404).json({ error: "no such item" });
+      return;
+    }
+    const agent = String(req.query["agent"] ?? config.demoAgent ?? "");
+    if (agent === "") {
+      res.status(400).json({ error: "pass ?agent=<account>, or configure demoAgent" });
+      return;
+    }
+
+    const option = buildPaymentOption(config.shop, item);
+    const amount = priceOf(item, config.shop);
+    // x402 carries the amount and asset flat on the requirements; the
+    // catalogue builds the route's `PaymentOption`, which nests them under
+    // `price`. Flattened here rather than in the catalogue, because the route
+    // config is what x402 consumes and it wants the nested form.
+    const requirements = {
+      ...option,
+      amount: amount.toString(),
+      asset: config.shop.asset,
+      payTo: config.shop.account,
+      resource: { url: `https://${config.shop.domain}/orders/${item.sku}` },
+    } as unknown as Parameters<typeof applyTenthRule>[2];
+    const payload = {
+      x402Version: 2,
+      scheme: "exact",
+      network: config.shop.network,
+      payload: { sender: agent },
+      resource: { url: `https://${config.shop.domain}/orders/${item.sku}` },
+    } as unknown as Parameters<typeof applyTenthRule>[1];
+
+    const verdict = await applyTenthRule(config.deps, payload, requirements);
+
+    const status = await config.deps.resolve(agent, config.shop.account).catch(() => null);
+    const terms = await config.deps.loadTerms(status?.id ?? 0n).catch(() => null);
+    let registry: string;
+    try {
+      registry = (await config.deps.isAgentActive(agent, status?.id ?? 0n))
+        ? "the registry still tells the same story the owner signed"
+        : "the registry does not agree with what this relationship claims about its agent";
+    } catch {
+      registry = "the registry could not be reached, which refuses";
+    }
+    const policy =
+      terms === null
+        ? { checked: false as const, why: "the shop has no copy of the terms" }
+        : (() => {
+            const decision = evaluateAction(terms, {
+              agent,
+              shop: config.shop.account,
+              action: ACTIONS.pay,
+              context: { category: item.category, sku: item.sku },
+            });
+            let hashMatches: boolean | null = null;
+            try {
+              hashMatches = status === null ? null : policyHash(terms) === status.policyHash;
+            } catch {
+              hashMatches = false;
+            }
+            return {
+              checked: true as const,
+              action: ACTIONS.pay,
+              category: item.category,
+              allowed: decision.allowed,
+              reason: decision.reason,
+              hashMatchesChain: hashMatches,
+            };
+          })();
+
+    res.json({
+      sku: item.sku,
+      name: item.name,
+      price: formatAmount(amount, { decimals: config.shop.assetDecimals, tokenId: config.shop.asset }),
+      verdict: verdict.ok
+        ? { allowed: true, rule: null, refusal: null, message: "all ten rules passed" }
+        : {
+            allowed: false,
+            rule: RULE_OF[verdict.refusal] ?? null,
+            refusal: verdict.refusal,
+            message: verdict.message,
+          },
+      reads: {
+        relationship:
+          status === null
+            ? null
+            : {
+                id: status.id.toString(),
+                live: status.live,
+                reason: status.reason,
+                leaseExpiry: status.leaseExpiry.toISOString(),
+              },
+        registry,
+        cap:
+          status === null
+            ? null
+            : {
+                cap: formatAmount(status.cap, status),
+                spentThisPeriod: formatAmount(status.spentThisPeriod, status),
+                remaining: formatAmount(status.remaining, status),
+                thisOrder: formatAmount(amount, status),
+                wouldFit: amount <= status.remaining,
+              },
+        policy,
+      },
+    });
+  });
+
+  /**
+   * The demo, as ten buttons.
+   *
+   * Served by the shop itself so that every call the page makes is same-origin
+   * against the server being demonstrated. A console hosted anywhere else
+   * would be asking the viewer to trust a second server.
+   */
+  app.get("/coin/console", (_req, res) => {
+    res.type("html").send(
+      renderConsolePage({
+        shop: config.shop,
+        contractAddress: config.contractAddress ?? null,
+        relationshipId: config.relationshipId ?? null,
+        demoAgent: config.demoAgent ?? null,
+        live: config.paymentMiddleware !== undefined,
+        settlementRoute: config.settlementRoute === true,
+      }),
+    );
+  });
+
   config.extraRoutes?.(app);
 
   app.use((_req: Request, res: Response) => {
@@ -450,6 +620,29 @@ export function createApp(config: WineShopConfig): Express {
 
   return app;
 }
+
+/**
+ * Which of the ten rules produced a refusal.
+ *
+ * A refusal code is what the code returns; a rule number is what the demo and
+ * the spec talk about. Kept as a table rather than embedded in the refusal
+ * names so that `specs/extensions/coin-authority.md` and this file can be
+ * checked against each other by reading them.
+ */
+const RULE_OF: Readonly<Record<string, string>> = {
+  malformed_payment: "pre-10, the payment is not readable",
+  no_relationship: "10.1",
+  not_live: "10.2",
+  wrong_agent: "10.3",
+  wrong_shop: "10.3",
+  wrong_token: "10.4",
+  domain_mismatch: "10.5",
+  agent_not_registered: "10.6",
+  over_cap: "10.7",
+  policy_unavailable: "10.8",
+  policy_hash_mismatch: "10.8",
+  policy_denied: "10.9",
+};
 
 /** Narrow the structural guard types to Express's, which satisfy them. */
 export type { MinimalRequest, MinimalResponse };

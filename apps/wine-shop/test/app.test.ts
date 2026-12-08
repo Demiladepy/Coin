@@ -592,3 +592,78 @@ describe("the standing route", () => {
     await request(app).post("/coin/standing").send({ agent: AGENT }).expect(404);
   });
 });
+
+/**
+ * The demo console, and the endpoint it is built on.
+ *
+ * These exist because the console is the thing a judge will actually press,
+ * and a demo surface that quietly disagrees with the payment path is worse
+ * than no demo surface. Finding 31 was exactly that: a second copy of the
+ * wiring that nobody ran.
+ */
+describe("the demo console", () => {
+  const AGENT_Q = `?agent=${AGENT}`;
+
+  it("serves a page naming the contract, the relationship and the agent", async () => {
+    const res = await request(
+      app({ contractAddress: "13270,0", relationshipId: "5", demoAgent: AGENT }),
+    ).get("/coin/console");
+    expect(res.status).toBe(200);
+    expect(res.text).toContain("13270,0");
+    expect(res.text).toContain("Press them in order.");
+    // The agent is what makes every beat a button rather than a URL to assemble.
+    expect(res.text).toContain("/coin/would-you-allow/");
+  });
+
+  it("allows an order inside the cap and inside the policy", async () => {
+    const res = await request(app()).get(`/coin/would-you-allow/wine-rioja-2021${AGENT_Q}`);
+    expect(res.status).toBe(200);
+    expect(res.body.verdict.allowed).toBe(true);
+    expect(res.body.reads.cap.wouldFit).toBe(true);
+    expect(res.body.reads.policy.allowed).toBe(true);
+  });
+
+  it("names rule 10.7 when the order is over the cap", async () => {
+    const res = await request(app()).get(`/coin/would-you-allow/wine-cellar-lot${AGENT_Q}`);
+    expect(res.body.verdict.allowed).toBe(false);
+    expect(res.body.verdict.rule).toBe("10.7");
+    expect(res.body.reads.cap.wouldFit).toBe(false);
+  });
+
+  it("names rule 10.9 when the category is outside the policy", async () => {
+    const res = await request(app()).get(`/coin/would-you-allow/tech-decanter-pro${AGENT_Q}`);
+    expect(res.body.verdict.allowed).toBe(false);
+    expect(res.body.verdict.rule).toBe("10.9");
+    expect(res.body.reads.policy.allowed).toBe(false);
+    // The cap is reported even though the policy is what refused, so a viewer
+    // can see that money was never the question.
+    expect(res.body.reads.cap.wouldFit).toBe(true);
+  });
+
+  it("still reports what the other rules read when an earlier rule refuses", async () => {
+    // The registry disagreeing is rule 10.6, which short-circuits before the
+    // cap and the policy are consulted. Their facts must survive it, or three
+    // different orders all read as the same refusal.
+    const d = deps();
+    const over = createApp({
+      shop,
+      secret: SECRET,
+      deps: { ...d, isAgentActive: async () => false },
+    });
+    const res = await request(over).get(`/coin/would-you-allow/wine-cellar-lot${AGENT_Q}`);
+    expect(res.body.verdict.rule).toBe("10.6");
+    expect(res.body.reads.cap.wouldFit).toBe(false);
+    expect(res.body.reads.policy.allowed).toBe(true);
+    expect(res.body.reads.registry).toMatch(/does not agree/);
+  });
+
+  it("asks for an agent rather than guessing one", async () => {
+    const res = await request(app()).get("/coin/would-you-allow/wine-rioja-2021");
+    expect(res.status).toBe(400);
+  });
+
+  it("404s an item that does not exist", async () => {
+    const res = await request(app()).get(`/coin/would-you-allow/not-a-thing${AGENT_Q}`);
+    expect(res.status).toBe(404);
+  });
+});

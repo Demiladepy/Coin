@@ -46,6 +46,14 @@ function loadEnvFile(): void {
 
 loadEnvFile();
 
+/** The relationship id docs/LIVE.json records, for the console's ribbon. */
+function relationshipId(): string | undefined {
+  const path = resolve(REPO, "docs/LIVE.json");
+  if (!existsSync(path)) return undefined;
+  const live = JSON.parse(readFileSync(path, "utf8")) as { relationshipId?: unknown };
+  return live.relationshipId === undefined ? undefined : String(live.relationshipId);
+}
+
 function contractAddress(): string {
   const fromEnv = process.env["COIN_CONTRACT"];
   if (fromEnv !== undefined && fromEnv !== "") return fromEnv;
@@ -69,6 +77,7 @@ const app = createLiveApp({
   contract,
   terms,
   secret,
+  ...(relationshipId() === undefined ? {} : { relationshipId: relationshipId() as string }),
   ...(process.env["CONCORDIUM_GRPC"] === undefined ? {} : { grpc: process.env["CONCORDIUM_GRPC"] }),
   ...(process.env["COIN_NETWORK"] === undefined ? {} : { network: process.env["COIN_NETWORK"] }),
 });

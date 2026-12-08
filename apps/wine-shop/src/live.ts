@@ -39,6 +39,14 @@ export const TESTNET_GENESIS = "4221332d34e1694168c2a0c0b3fd0f27";
 export interface LiveConfig {
   /** `"<index>,<subindex>"`, as `scripts/deploy.mjs` writes it into `.env`. */
   readonly contract: string;
+  /**
+   * The relationship this shop reads, if it is known at boot.
+   *
+   * Only the demo console uses it, and only to print an id a viewer can paste
+   * into an explorer. Optional because the shop resolves the relationship from
+   * `(agent, shop)` on every request and never needs to be told which one.
+   */
+  readonly relationshipId?: string;
   /** `"<host>:<port>"`. Defaults to Concordium's public testnet node. */
   readonly grpc?: string;
   readonly network?: string;
@@ -442,6 +450,12 @@ export function createLiveApp(
         ? "Derived from a seed that ships in this repository's public bundle, so every instance of this serverless shop signs with the same key and old receipts keep verifying. The seed being public means a receipt proves the shop's statement -- these terms, this cap, this remaining -- and proves nothing about who the shop is. A production shop holds a real key and publishes its rotations; see docs/09-mainnet.md."
         : "Derived from COIN_RECEIPT_SEED.",
     contractAddress: config.contract,
+    // The console is a page: it cannot sign, so it has no agent of its own.
+    // Naming the relationship's agent here is what lets every beat be a button
+    // rather than a URL the viewer has to assemble.
+    demoAgent: config.terms.agent,
+    ...(config.relationshipId === undefined ? {} : { relationshipId: config.relationshipId }),
+    settlementRoute: true,
     proof: proofReader(world, config),
     extraRoutes: (live) => {
       /**

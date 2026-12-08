@@ -383,7 +383,7 @@ export function decisionsPayload(
   };
 }
 
-const CSS = `
+export const CSS = `
 *,*::before,*::after{box-sizing:border-box}
 :root{
   --bg:#ffffff;--surface:#f6f6f7;--border:#e7e7ea;--border-strong:#d6d6db;
