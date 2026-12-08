@@ -197,6 +197,8 @@ Short, specific, and each one unblocks something. Send them together.
 - [ ] `node scripts/check-live-consent.mjs` prints ACCEPTED and three refusals
 - [ ] `node scripts/check-coin-agent.mjs` accepts and refuses three ways
 - [ ] `node scripts/check-receipt.mjs https://coin-concordium.vercel.app` all green
+- [ ] `node scripts/check-settlement.mjs` — one failure (the facilitator key) and
+      no others; if a key has arrived, zero failures before the redeploy
 - [ ] `/`, `/owner` and `/coin/live` all load from a browser with no cache
 - [ ] The burned facilitator API key is rotated *(it was pasted into a chat once;
       it must not be the key in `.env`)*

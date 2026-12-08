@@ -7,7 +7,7 @@ The rule for this file: something is in **Done** only if a stranger can check it
 without me present, and I have watched it pass. Everything else is in **Not
 done** or **Partly done**, however close it feels. "Nearly" is not a state.
 
-Counts: 621 TypeScript tests across 16 projects and 29 contract tests, green on
+Counts: 634 TypeScript tests across 16 projects and 29 contract tests, green on
 [CI](https://github.com/Demiladepy/Coin/actions/workflows/ci.yml), which is how
 you check that line without taking my word for it.
 
@@ -20,7 +20,7 @@ you check that line without taking my word for it.
 | 1 | The relationship contract exists and is deployed | [`13270,0`](https://testnet.ccdscan.io/contracts?dcount=1&dentity=contract&dcontractAddressIndex=13270&dcontractAddressSubIndex=0) on Concordium testnet, 12 entrypoints, embedded schema |
 | 2 | The agent cannot call any entrypoint | `cargo test --test tests` → `agent_key_is_rejected_on_every_entrypoint` |
 | 3 | 29 contract properties, one test each | The CI job named "29 contract tests" |
-| 4 | 621 TypeScript tests, 16 projects, 0 failures | The CI job named "621 TypeScript tests", counts in its log |
+| 4 | 634 TypeScript tests, 16 projects, 0 failures | The CI job named "634 TypeScript tests", counts in its log |
 | 5 | The whole workspace typechecks under `strict` + `exactOptionalPropertyTypes` | Same CI run, `pnpm -r typecheck` step |
 | 6 | A consent anchor written on chain by a verifier | [`575c4c65…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=575c4c655c4d867b0f6a27c8d9138ea9c67ca7b5fd088fd63cf4d610e07052aa) — `REGISTER_DATA`, 77 bytes of CBOR |
 | 7 | A relationship created and accepted on chain, by two parties | Relationship 5: create [`9719cec2…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=9719cec2ffd14dab81df64784466bb617b6ab21cb3d5641a97c43c6ea433c8fd), accept [`f5526f47…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=f5526f4775c6e6362652bd00c5d5a02bf32aacf0ef1abad173b8f5e86891fe1c) |
@@ -69,6 +69,23 @@ sentence describes. The on-chain `OverCap` refusal is the deeper check and it is
 real, but it is the contract refusing, not the gate.
 
 **Blocked on:** a facilitator API key. One key, then a redeploy.
+
+Everything around that key is now in place and checkable without it:
+
+- `GET /coin/settlement` on the deployment names every setting settlement
+  needs and which ones are missing. It contacts nothing; it reports what the
+  shop was configured with.
+- `node scripts/check-settlement.mjs` runs the four checks that would fail, in
+  order: the settings, the facilitator accepting the key, `exact` on this
+  network, and **the chain agreeing the configured account may book a spend**.
+  On this repository today it reports one failure, the key.
+- The shop refuses to enable settlement on a facilitator key alone. A shop
+  that can take money but cannot book it has a cap that is never debited,
+  which is worse than one that takes no money, so `planSettlement` requires a
+  spend-recorder key too and the 503 says so.
+- The x402 wiring is in one place (`apps/wine-shop/src/payments.ts`), shared
+  by the local server and the deployment, so the path nobody runs locally
+  cannot drift from the path that is tested.
 
 ### 2. No demo video
 

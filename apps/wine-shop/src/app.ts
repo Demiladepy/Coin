@@ -9,6 +9,7 @@ import { DecisionLog, coinGuard, type MinimalRequest, type MinimalResponse } fro
 import { CATALOGUE, type ShopIdentity, buildPaymentOption, findItem, priceOf } from "./catalogue.js";
 import { decisionsPayload, renderShopPage } from "./page.js";
 import type { ProofSnapshot } from "./page.js";
+import { planSettlement } from "./settlement.js";
 
 export interface WineShopConfig {
   readonly shop: ShopIdentity;
@@ -44,6 +45,15 @@ export interface WineShopConfig {
    * to infer.
    */
   readonly receiptKeyNote?: string;
+  /**
+   * Why settlement is or is not configured, in one sentence.
+   *
+   * The 503 used to say "Set COIN_FACILITATOR_API_KEY and COIN_CONTRACT",
+   * which was a guess at the reader's problem rather than an answer. This is
+   * `planSettlement`'s own summary, so the 503, the boot log and
+   * `/coin/settlement` cannot say three different things.
+   */
+  readonly settlementNote?: string;
 
   /**
    * The relationship as the chain has it, read fresh for whoever is asking.
@@ -323,8 +333,11 @@ export function createApp(config: WineShopConfig): Express {
   app.post("/orders", (req: Request, res: Response) => {
     if (config.paymentMiddleware === undefined) {
       res.status(503).json({
-        error:
-          "this shop has no x402 payment middleware configured, so it cannot take payments. Set COIN_FACILITATOR_API_KEY and COIN_CONTRACT.",
+        // With no note, nothing was configured, which is what an empty
+        // environment means -- so the plan for one says the same thing and
+        // names all four settings rather than two of them.
+        error: config.settlementNote ?? planSettlement({}).summary,
+        checkYourself: "GET /coin/settlement names every setting this needs and which are missing.",
       });
       return;
     }

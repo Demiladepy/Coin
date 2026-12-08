@@ -99,8 +99,8 @@ function deps(initial: RelationshipStatus | null = status()): CoinAuthorityDeps 
   };
 }
 
-function app(d: CoinAuthorityDeps = deps()) {
-  return createApp({ shop, deps: d, secret: SECRET });
+function app(over: Partial<Parameters<typeof createApp>[0]> = {}) {
+  return createApp({ shop, deps: deps(), secret: SECRET, ...over });
 }
 
 const token = () =>
@@ -137,6 +137,23 @@ describe("the paid route", () => {
     // Better than pretending: this shop is not wired to x402 yet.
     const res = await request(app()).post("/orders").send({ sku: "wine-rioja-2021" }).expect(503);
     expect(res.body.error).toContain("COIN_FACILITATOR_API_KEY");
+  });
+
+  it("names every setting it needs, not the two a reader would guess", async () => {
+    const res = await request(app()).post("/orders").send({ sku: "wine-rioja-2021" }).expect(503);
+    // The recorder is the half nobody thinks of, and the half that makes a
+    // cap meaningless if it is missing while money is moving.
+    expect(res.body.error).toContain("COIN_SPEND_RECORDER_KEY_FILE");
+    expect(res.body.error).toContain("COIN_SPEND_RECORDER_ACCOUNT");
+    expect(res.body.checkYourself).toContain("/coin/settlement");
+  });
+
+  it("uses the shop's own sentence when it was given one", async () => {
+    const res = await request(app({ settlementNote: "the key expired on Tuesday" }))
+      .post("/orders")
+      .send({ sku: "wine-rioja-2021" })
+      .expect(503);
+    expect(res.body.error).toBe("the key expired on Tuesday");
   });
 });
 
@@ -187,7 +204,7 @@ describe("non-payment routes — the 1:15 beat", () => {
 
   it("stops honouring a token the moment the owner revokes — the 1:40 beat", async () => {
     const d = deps();
-    const server = app(d);
+    const server = app({ deps: d });
     const t = token();
 
     await request(server).get("/orders").set("Authorization", `Bearer ${t}`).expect(200);
@@ -202,7 +219,7 @@ describe("non-payment routes — the 1:15 beat", () => {
 
   it("refuses once the lease lapses, with nobody acting — the 2:05 beat", async () => {
     const d = deps(status({ live: false, reason: "LeaseExpired" }));
-    const res = await request(app(d)).get("/orders").set("Authorization", `Bearer ${token()}`).expect(403);
+    const res = await request(app({ deps: d })).get("/orders").set("Authorization", `Bearer ${token()}`).expect(403);
     expect(res.body.refusal).toBe("not_live");
     expect(res.body.error).toContain("lapsed");
   });
@@ -219,7 +236,7 @@ describe("the shop-side view of the coin", () => {
   });
 
   it("404s an agent with no relationship", async () => {
-    const res = await request(app(deps(null))).get(`/coin/relationship?agent=${AGENT}`).expect(404);
+    const res = await request(app({ deps: deps(null) })).get(`/coin/relationship?agent=${AGENT}`).expect(404);
     expect(res.body.error).toContain("no Coin relationship");
   });
 

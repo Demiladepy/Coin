@@ -18,15 +18,18 @@
 import { readFileSync } from "node:fs";
 import { ConcordiumGRPCNodeClient, credentials } from "@concordium/web-sdk/nodejs";
 import { ContractAddress } from "@concordium/web-sdk";
-import { CoinContractClient, moduleSchemaBytes } from "@coin/contract-client";
+import { CoinContractClient, loadSigner, moduleSchemaBytes } from "@coin/contract-client";
 import { formatAmount } from "@coin/authority";
-import type { CoinAuthorityDeps, RelationshipStatus, SpendRecord } from "@coin/authority";
+import type { CoinAuthorityDeps, RelationshipStatus, SpendRecord, SpendRecorder } from "@coin/authority";
 import type { CoinTerms } from "@coin/policy";
 import { HostedAgentRegistry, agentActiveCheck, registryNetworkOf } from "@coin/registry";
 import type { Express } from "express";
 import { DecisionLog, coinGuard, issueActionToken } from "@coin/shop";
 import { InMemoryStore, ReceiptBook, receiptKeyFromSeed, signerFromPem } from "@coin/receipts";
 import { createApp } from "./app.js";
+import { buildPaymentMiddleware } from "./payments.js";
+import { planSettlement, settlementPayload } from "./settlement.js";
+import type { SettlementEnv } from "./settlement.js";
 import type { ShopIdentity } from "./catalogue.js";
 import type { ProofSnapshot } from "./page.js";
 
@@ -179,8 +182,13 @@ export function liveWorld(config: LiveConfig) {
      *
      * The deployed shop holds no key, so it cannot write the spend. It returns
      * the relationship's own remaining balance, read back from the chain, and
-     * flags that the booking did not happen. A shop running with a key swaps
-     * this for `client.recordSpend`.
+     * flags that the booking did not happen.
+     *
+     * This is only honest while no money moves. `recordingWorld` is what
+     * replaces it the moment a facilitator is configured, and
+     * `planSettlement` is what stops the two being confused: a shop with a
+     * facilitator and this recorder would take real payments and never debit
+     * the cap.
      */
     recorder: {
       async recordSpend(record: SpendRecord) {
@@ -191,6 +199,45 @@ export function liveWorld(config: LiveConfig) {
           note: `This shop holds no key, so the spend of ${record.amount} was not booked on chain. Authority was still checked against the contract, and failed closed.`,
         };
       },
+    },
+  };
+}
+
+/**
+ * A client that can sign `record_spend`, from a key file outside the repo.
+ *
+ * Separate from `liveWorld` because the reading half must stay keyless: that
+ * is the claim the deployment makes and the reason a judge can believe the
+ * enforcement is not privileged. This is the one place in the shop that holds
+ * a key, it is only reached when settlement is configured, and `loadSigner`
+ * refuses a key file that is inside the working tree, so the key cannot be
+ * committed even by accident.
+ *
+ * It does **not** fall back when the key is missing or wrong. A recorder that
+ * quietly degrades to the keyless stand-in is exactly the failure this module
+ * exists to prevent.
+ */
+export function signingRecorder(config: LiveConfig, keyFile: string, account: string): SpendRecorder {
+  const [host, port] = (config.grpc ?? "grpc.testnet.concordium.com:20000").split(":");
+  const grpc = new ConcordiumGRPCNodeClient(host ?? "", Number(port ?? 20000), credentials.createSsl());
+  const client = new CoinContractClient({
+    grpc,
+    contract: parseContract(config.contract),
+    moduleSchema: moduleSchemaBytes(),
+    signer: loadSigner(keyFile, {
+      network: config.network ?? "testnet",
+      expectAccount: account,
+    }),
+  });
+  return {
+    async recordSpend(record: SpendRecord) {
+      // Throws on anything it cannot confirm, including a stale settled count
+      // and a relationship that did not move. `onUnrecordedSpend` is
+      // "fail-closed", so a throw here means the shop does not fulfil and the
+      // payment is reconciled by hand -- which is the right answer, because an
+      // unrecorded spend means the cap is wrong and that is the one state Coin
+      // cannot reason about.
+      return client.recordSpend(record);
     },
   };
 }
@@ -257,8 +304,13 @@ export function proofReader(
   };
 }
 
-export function createLiveApp(config: LiveConfig & { readonly secret: string }): Express {
+export function createLiveApp(
+  config: LiveConfig & { readonly secret: string; readonly env?: SettlementEnv },
+): Express {
   const world = liveWorld(config);
+  // Read once, at boot, so the 503, the page's chip and `/coin/settlement`
+  // cannot disagree about whether this shop can take money.
+  const settlement = planSettlement(config.env ?? process.env);
   const network = `ccd:${config.genesis ?? TESTNET_GENESIS}` as `${string}:${string}`;
   const shop: ShopIdentity = {
     account: config.terms.shop.account,
@@ -349,12 +401,41 @@ export function createLiveApp(config: LiveConfig & { readonly secret: string }):
     console.error(`[coin] boot self-check could not reach the chain: ${String(error)}`);
   });
 
+  /**
+   * The middleware, but only when money can both move and be booked.
+   *
+   * `planSettlement` refuses to report ready on a facilitator key alone, so
+   * there is no configuration in which this shop settles a payment it cannot
+   * debit the cap for. Building it throws if the key file is missing or
+   * belongs to another account, and that throw is right: a shop that was told
+   * to take money and cannot book it should not start.
+   */
+  const paymentMiddleware =
+    settlement.ready && settlement.facilitatorUrl !== null && settlement.recorderKeyFile !== null
+      ? buildPaymentMiddleware({
+          shop,
+          deps: world.deps,
+          recorder: signingRecorder(config, settlement.recorderKeyFile, settlement.recorderAccount ?? ""),
+          contractAddress: config.contract,
+          decisions,
+          receipts,
+          secret: config.secret,
+          facilitatorUrl: settlement.facilitatorUrl,
+          // Read per request, never captured: a key in a closure is a key in a
+          // heap dump, and this one has already been burned once.
+          facilitatorApiKey: () => (config.env ?? process.env)["COIN_FACILITATOR_API_KEY"] ?? "",
+        })
+      : undefined;
+  if (!settlement.ready) console.log(`[coin] ${settlement.summary}`);
+
   return createApp({
     shop,
     deps: world.deps,
     secret: config.secret,
     decisions,
     receipts,
+    ...(paymentMiddleware === undefined ? {} : { paymentMiddleware }),
+    settlementNote: settlement.summary,
     ephemeralReceiptKey: false,
     receiptKeyNote:
       process.env["COIN_RECEIPT_SEED"] === undefined
@@ -490,6 +571,18 @@ export function createLiveApp(config: LiveConfig & { readonly secret: string }):
        * was cut from, and every guarded route re-reads the chain anyway. Hand
        * one to a revoked relationship and the route still refuses.
        */
+      /**
+       * Why `POST /orders` answers what it answers.
+       *
+       * The most-asked question about this project, answerable with one curl
+       * and without reading the source. It contacts nothing: it is what the
+       * shop was configured with, which is the question "is it the key?" is
+       * really asking.
+       */
+      live.get("/coin/settlement", (_req, res) => {
+        res.json(settlementPayload(settlement));
+      });
+
       live.get("/coin/action-token", async (_req, res) => {
         let status: RelationshipStatus | null;
         try {

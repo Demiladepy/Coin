@@ -1,14 +1,10 @@
 import { readFileSync } from "node:fs";
-import { HTTPFacilitatorClient } from "@x402/core/server";
-import type { RouteConfig } from "@x402/core/http";
-import { paymentMiddleware, x402ResourceServer } from "@x402/express";
-import { ExactConcordiumScheme } from "@x402/concordium/exact/server";
 import type { CoinAuthorityDeps, ReconciliationGap, SpendRecorder } from "@coin/authority";
 import { InMemoryStore, ReceiptBook, generateReceiptKey, signerFromPem } from "@coin/receipts";
-import { DecisionLog, createCoinExtension, issueActionToken } from "@coin/shop";
+import { DecisionLog } from "@coin/shop";
 import { createApp } from "./app.js";
 import type { ShopIdentity } from "./catalogue.js";
-import { CATALOGUE, buildPaymentOption, findItem } from "./catalogue.js";
+import { buildPaymentMiddleware } from "./payments.js";
 
 /**
  * The demo wine shop, wired to Concordium's **hosted** x402 facilitator.
@@ -50,15 +46,6 @@ export function buildServer(options: BuildOptions) {
   const secret = required("WINE_SHOP_TOKEN_SECRET");
   const contractAddress = required("COIN_CONTRACT");
 
-  // Concordium's hosted facilitator. The API key never leaves the environment.
-  const facilitator = new HTTPFacilitatorClient({
-    url: required("COIN_FACILITATOR_URL"),
-    createAuthHeaders: async () => {
-      const headers = { Authorization: `Bearer ${required("COIN_FACILITATOR_API_KEY")}` };
-      return { verify: headers, settle: headers, supported: headers };
-    },
-  });
-
   // The shop's receipt key.
   //
   // From a file when the shop has one, so receipts stay checkable across
@@ -85,57 +72,27 @@ export function buildServer(options: BuildOptions) {
   // action in the same feed because to a merchant they are the same event:
   // this shop said no, and here is why.
   const decisions = new DecisionLog(60);
-  const coin = createCoinExtension({
+
+  // The x402 wiring lives in settlement.ts, shared with the deployment. Two
+  // copies of it meant the one nobody runs locally could drift from the one
+  // that is tested, and the one nobody runs locally is the deployed one.
+  const middleware = buildPaymentMiddleware({
+    shop,
     deps: options.deps,
     recorder: options.recorder,
     contractAddress,
-    onDecision: decisions.observer,
-    // The shop signs its price before the money moves, and signs a receipt
-    // naming that offer afterwards. The chain says what moved; this says what
-    // was bought, at a price the shop had already committed to.
+    decisions,
     receipts,
-    offerDecimals: shop.assetDecimals,
-    describeOffer: (requirements) => {
-      const extra = requirements.extra as { coin?: { context?: { sku?: unknown } } } | undefined;
-      const sku = extra?.coin?.context?.sku;
-      const item = typeof sku === "string" ? findItem(sku) : undefined;
-      return item === undefined ? `A purchase at ${shop.domain}` : `${item.name} (${item.sku})`;
-    },
-    // Coin's thesis is failing closed. An unrecorded spend means the cap is
-    // wrong, so the shop does not fulfil and the payment is reconciled by hand.
-    onUnrecordedSpend: "fail-closed",
+    secret,
+    facilitatorUrl: required("COIN_FACILITATOR_URL"),
+    facilitatorApiKey: () => required("COIN_FACILITATOR_API_KEY"),
     onReconciliationGap: (gap) => {
       gaps.push(gap);
-      // Loud on purpose: this is the hole in docs/01-findings.md #1 happening.
       console.error(
         `[coin] UNRECORDED SPEND relationship=${gap.relationshipId} amount=${gap.amount} tx=${gap.paymentRef} failedClosed=${gap.failedClosed}: ${gap.error}`,
       );
     },
-    issueActionToken: ({ relationshipId, leaseExpiry }) =>
-      issueActionToken(secret, {
-        relationshipId,
-        // The token names the pair, so a non-payment route can re-resolve the
-        // relationship from the chain without trusting the token for anything.
-        agent: "",
-        shop: shop.account,
-        leaseExpiry,
-      }),
   });
-
-  const server = new x402ResourceServer(facilitator)
-    .register(shop.network, new ExactConcordiumScheme())
-    .registerExtension(coin);
-
-  // One protected route. Each item's category travels in `extra.coin` so the
-  // Cedar policy can judge *what* is being bought, not only how much.
-  const routes: Record<string, RouteConfig> = {};
-  for (const item of CATALOGUE) {
-    routes[`POST /orders/${item.sku}`] = {
-      accepts: [buildPaymentOption(shop, item)],
-      description: item.name,
-      mimeType: "application/json",
-    };
-  }
 
   const app = createApp({
     shop,
@@ -145,7 +102,7 @@ export function buildServer(options: BuildOptions) {
     contractAddress,
     receipts,
     ephemeralReceiptKey: ephemeralKey,
-    paymentMiddleware: paymentMiddleware(routes, server),
+    paymentMiddleware: middleware,
   });
 
   return { app, shop, gaps, decisions, receipts };
