@@ -31,14 +31,17 @@ composing in a text box at midnight.
 >
 > Coin is that question. A relationship on Concordium says: *this agent, at this
 > shop, may do these actions, up to this much per period, until this lease ends.*
-> Only the owner can renew or revoke it. The agent cannot call a single
+> Only the owner can revoke it, and only the owner or a renewal key the owner
+> names may extend the lease — that key can do nothing else, and the contract
+> refuses to let it be the agent. The agent cannot call a single
 > entrypoint — there is a contract test named
 > `agent_key_is_rejected_on_every_entrypoint` because that is the claim the whole
 > project rests on.
 >
 > The shop enforces it as a first-class **x402 resource-server extension** —
 > Coin does not fork x402 and does not run a facilitator. The tenth rule's eight
-> checks run inside the extension's hooks around Concordium's hosted facilitator,
+> checks run inside the extension's hooks around whichever x402 facilitator the
+> shop points at,
 > twice: before verification and again before settlement, because a revoke
 > landing between the two has to make the settlement fail. Non-payment actions —
 > viewing orders, changing a delivery address — carry no payment to hang a check
@@ -71,7 +74,8 @@ Tick, and the sentence for each:
       `concordium-std` 11, `wasm32v1-none`, `#![no_std]`, 12 entrypoints, 29
       integration tests against the real Wasm module. Deployed at `13270,0`.
 - [x] **x402 payments** — the tenth rule is an x402 resource-server extension
-      registered around Concordium's hosted facilitator, not a fork of it. Spec
+      registered around whichever x402 facilitator the shop points at, not a
+      fork of one. Spec
       written to be opened upstream: `specs/extensions/coin-authority.md`.
 - [x] **Agent Registry (CIS-8004)** — check 10.6 reads the live registry, and the
       token id is inside the signed terms so an impostor with a perfectly valid
@@ -197,8 +201,12 @@ Short, specific, and each one unblocks something. Send them together.
 - [ ] `node scripts/check-live-consent.mjs` prints ACCEPTED and three refusals
 - [ ] `node scripts/check-coin-agent.mjs` accepts and refuses three ways
 - [ ] `node scripts/check-receipt.mjs https://coin-concordium.vercel.app` all green
-- [ ] `node scripts/check-settlement.mjs` — one failure (the facilitator key) and
-      no others; if a key has arrived, zero failures before the redeploy
+- [ ] `node scripts/facilitator.mjs` running, then
+      `node scripts/check-settlement.mjs` — zero failures
+- [ ] `node scripts/set-agent-wallet.mjs` — says the agent's own account, not
+      the owner's. Until it does, rule 10.6 refuses every payment
+- [ ] `node scripts/live-pay.mjs wine-rioja-2021 http://localhost:4021` — money
+      moves **and** the cap moves, in the same run
 - [ ] `/`, `/owner` and `/coin/live` all load from a browser with no cache
 - [ ] The burned facilitator API key is rotated *(it was pasted into a chat once;
       it must not be the key in `.env`)*

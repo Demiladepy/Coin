@@ -82,7 +82,7 @@ export function planSettlement(env: SettlementEnv): SettlementPlan {
   if (facilitatorKey === null) {
     missing.push({
       name: FACILITATOR_KEY,
-      why: "the key for Concordium's hosted facilitator. Without it no payment can be verified or settled, and this is the one thing Coin has never had.",
+      why: "the bearer for the x402 facilitator this shop uses -- a hosted one, or the one scripts/facilitator.mjs runs. Without it no payment can be verified or settled.",
     });
   }
   if (facilitatorUrl === null) {

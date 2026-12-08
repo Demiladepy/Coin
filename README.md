@@ -18,7 +18,7 @@ Built for the **Concordium Trusted Agents Hackathon**, December 2026.
 | **Live** | **https://coin-concordium.vercel.app** — the shop at `/`, the owner's dashboard at `/owner` |
 | **Contract** | [`13270,0`](https://testnet.ccdscan.io/contracts?dcount=1&dentity=contract&dcontractAddressIndex=13270&dcontractAddressSubIndex=0) on Concordium testnet |
 | **Agent** | [CIS-8004 token **1829**](https://agent-registry.concordium.com) — `JyP9UavkBYpLv6tjwdVxr` |
-| **Tests** | [![tests](https://github.com/Demiladepy/Coin/actions/workflows/ci.yml/badge.svg)](https://github.com/Demiladepy/Coin/actions/workflows/ci.yml) 634 TypeScript across 16 projects · 29 against the real Wasm module · 0 failures |
+| **Tests** | [![tests](https://github.com/Demiladepy/Coin/actions/workflows/ci.yml/badge.svg)](https://github.com/Demiladepy/Coin/actions/workflows/ci.yml) 646 TypeScript across 16 projects · 29 against the real Wasm module · 0 failures |
 | **Demo video** | _link here_ |
 | **Deck** | _link here_ |
 
@@ -115,7 +115,7 @@ close that is the first row of "what is not finished" below.
 ### Coin does not fork x402, and does not run a facilitator
 
 The tenth rule is a first-class **x402 resource-server extension**, registered on
-the shop's own server, whose hooks run around **Concordium's hosted facilitator**:
+the shop's own server, whose hooks run around **whichever x402 facilitator the shop points at**:
 
 | hook | what Coin does |
 |---|---|
@@ -215,9 +215,28 @@ node scripts/check-settlement.mjs
 Says whether x402 settlement would work on the next deploy, in the order things
 fail: the settings, whether the facilitator accepts the key, whether it supports
 `exact` on this network, and whether the **chain** agrees the configured account
-may book a spend against relationship 5. Today it reports one failure — the
-facilitator API key, which Coin has never had. Everything else passes. The same
-answer without a shell: `curl https://coin-concordium.vercel.app/coin/settlement`.
+may book a spend against relationship 5. The same answer without a shell:
+`curl https://coin-concordium.vercel.app/coin/settlement`.
+
+```powershell
+node scripts/facilitator.mjs
+```
+Runs an x402 facilitator for Concordium testnet on this machine — upstream's own
+`x402Facilitator` and `@x402/concordium`'s own `exact/facilitator`, not a fork.
+Coin does not need a facilitator operator's permission to exist: x402's
+documentation says anyone can run one, and pointing `COIN_FACILITATOR_URL` at
+this or at a hosted one is the same change to the shop.
+
+```powershell
+node scripts/live-pay.mjs wine-rioja-2021 http://localhost:4021
+```
+The whole claim, end to end, against the real chain: read the cap, take the 402,
+sign a sponsored transfer, pay, read the cap again. It prints the transaction
+hash and **exits non-zero if money moved and the cap did not** — the one outcome
+worse than a refusal. First real run: transaction
+[`a0ab12f1…`](https://ccdexplorer.io/testnet/transaction/a0ab12f1b18b221f6a59ffc089f77f49729055594971dd42f0afb9fd657c2fa2),
+which found three bugs in ninety seconds that 639 tests had not
+([finding 31](docs/01-findings.md)).
 
 ```powershell
 pnpm -r test
@@ -236,7 +255,7 @@ tests on every push. The counts are in its log.
 | component | how, and where in this repository |
 |---|---|
 | **Smart contracts** (`concordium-std` 11, `wasm32v1-none`, `no_std`) | The relationship contract itself — authority lives here and nowhere else. [`contracts/coin-relationships/src/lib.rs`](contracts/coin-relationships/src/lib.rs) |
-| **x402 payments** | The tenth rule as a resource-server extension around Concordium's hosted facilitator. [`packages/shop/src/extension.ts`](packages/shop/src/extension.ts), [`specs/extensions/coin-authority.md`](specs/extensions/coin-authority.md). **Rehearsal only** — built and tested against upstream's interface, not yet run against the live facilitator |
+| **x402 payments** | The tenth rule as a resource-server extension around whichever facilitator the shop points at. [`packages/shop/src/extension.ts`](packages/shop/src/extension.ts), [`specs/extensions/coin-authority.md`](specs/extensions/coin-authority.md). **Run for real** on 8 Dec 2026: 18 CCD settled on testnet through `scripts/facilitator.mjs`, upstream's own implementation. It then refused at rule 10.6, because the registry still routes this agent's payments to the owner — see [finding 31](docs/01-findings.md) |
 | **Sponsored transactions** | The shop names the facilitator at accept, and only that account may book spends — so the party paying the fee is never the party being metered. [`contracts/coin-relationships/src/lib.rs`](contracts/coin-relationships/src/lib.rs), test `only_the_named_facilitator_records_spend`. The role separation is enforced on chain and the spends above were booked by it; a *sponsored* x402 transfer awaits the same facilitator key |
 | **CIS-8004 Agent Registry** | Check 10.6 reads the live registry, and the token id is inside the signed terms so an impostor with a valid entry is still refused. [`packages/registry`](packages/registry) (47 tests), `scripts/check-coin-agent.mjs` |
 | **Concordium ID / Verify & Access** | A verifier anchors a predicate-only verification record with `REGISTER_DATA`; the consent document names that anchor; the contract stores the consent hash. A stranger walks the whole chain with no keys. [`packages/consent`](packages/consent) (40 tests), `scripts/check-live-consent.mjs`. The anchoring and all four links are live; the **predicates are asserted by the verifier**, not proved by a zero-knowledge session |

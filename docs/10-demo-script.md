@@ -129,6 +129,25 @@ chain on every request."
 
 ---
 
+## 1:50 – 2:00 · A real payment, and the cap moving
+
+> *Terminal. Have `node scripts/facilitator.mjs` already running in a window
+> you can show for two seconds. Do not run the payment live unless you have
+> rehearsed it — read the hash off a previous run instead.*
+
+"This is an x402 payment, start to finish."
+
+```powershell
+node scripts/live-pay.mjs wine-rioja-2021 http://localhost:4021
+```
+
+"It reads the cap from the contract, takes the 402, signs a sponsored transfer
+— the agent holds no CCD for fees — pays, and reads the cap again. Both numbers
+on screen, before and after. If the money moved and the cap did not, that
+script exits non-zero, because that outcome is worse than a refusal."
+
+---
+
 ## 2:00 – 2:35 · The cap is a ceiling, and the chain says so
 
 > *Terminal. This hash is already on chain — paste it, do not re-run the script
@@ -207,6 +226,21 @@ Each is 10–15 seconds and can be cut in without breaking the spine above.
   Concordium onboarding.* That sentence costs nothing and buys everything.
 
 ## What to say if a judge asks the obvious question
+
+**"Has an x402 payment actually gone through, or is this all rehearsal?"**
+Yes, on 8 December 2026: 18 CCD on relationship 5, settled on Concordium
+testnet, transaction `a0ab12f1…`. It went through a facilitator we run
+ourselves — upstream's own `x402Facilitator` and `@x402/concordium`'s own
+`exact/facilitator`, not a fork — because x402's documentation says anyone can
+run one. Pointing the shop at a hosted facilitator is one environment variable.
+
+That first real payment found three bugs the whole test suite was happy with,
+including the worst one possible here: no route declared the Coin extension, so
+the nine rules ran and the tenth did not. Money moved and the cap was never
+debited. It is written up as finding 31, with the test that now catches it. A
+project about failing closed shipped a path that failed open, and the only
+thing that found it was running it.
+
 
 **"Couldn't the shop just ignore Coin?"**
 Yes. Coin governs what a shop *accepts*; it is not a custody product. The shop

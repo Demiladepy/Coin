@@ -97,7 +97,7 @@ export interface CoinExtensionConfig {
  * x402's Concordium facilitator checks nine MUST rules, all about the
  * transaction. None asks whether the sender is allowed to be spending at all.
  * This extension asks that, using x402's own resource-server extension
- * interface, so it runs **around Concordium's hosted facilitator** rather than
+ * interface, so it runs **around whichever facilitator the shop points at** rather than
  * requiring a fork of it:
  *
  * | hook | what Coin does |

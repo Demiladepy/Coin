@@ -1083,3 +1083,88 @@ commitment must be *the* object, imported from where it lives, never a copy
 typed into the script that does the hashing.
 
 Relationship 5 carries the real one.
+
+## 31. Nobody had ever completed a payment, and three things were broken
+
+Everything up to this point was checked by tests, by hand against the chain, and
+by reading. Settlement itself was "blocked on a facilitator key", so the one
+thing the project is about — an agent pays, the cap moves — had never been run
+end to end even once.
+
+It was never blocked. x402's own documentation says anyone can run a
+facilitator (docs.x402.org/dev-tools/facilitators, read 8 December 2026), and
+`@x402/concordium` ships the implementation as `exact/facilitator`. It was in
+`node_modules` the whole time. `scripts/facilitator.mjs` is upstream's
+`x402Facilitator` and upstream's `ExactConcordiumScheme` with an HTTP shell
+around them; pointing `COIN_FACILITATOR_URL` at it and at a hosted one is the
+same change to the shop.
+
+Running one payment took about ninety seconds and found three bugs that 639
+passing tests did not.
+
+**The paid route did not exist.** x402 protects one route per catalogue item,
+`POST /orders/<sku>`, so each item's category can travel in the payment
+requirements. The only handler was `POST /orders`, with the sku in the body. An
+unpaid request got a correct 402 from the middleware; a *paid* one got 404 from
+the router. Money moved, and there was no order.
+
+**The tenth rule never ran.** x402 executes an extension's hooks for a route
+only if that route declares the extension by key. `registerExtension` makes it
+available; `extensions: { "coin-authority": … }` on the route makes it run. No
+route declared it. So the nine rules ran, the tenth did not, the shop fulfilled,
+and the cap was never debited — the precise fail-open this project exists to
+prevent, in the shipped path, silently. Every test passed because the tests call
+the extension directly, which is exactly the shape of test that cannot see this.
+
+**`loadSigner` could not read any key file this repository writes.** It parsed
+Concordium Wallet exports only, and `scripts\save-key.ps1` writes
+`{address, network, signKey, verifyKey}`. The one place the shop holds a key
+failed at the first real settlement rather than at boot, because the dev shop
+never loads one.
+
+With those fixed, the payment settled: transaction
+`a0ab12f1b18b221f6a59ffc089f77f49729055594971dd42f0afb9fd657c2fa2`, 18 CCD, on
+testnet, sponsored. Then the tenth rule refused it — correctly — at sub-rule
+10.6, because the CIS-8004 registry still routes this agent's payments to the
+owner account. See finding 28, and `scripts/set-agent-wallet.mjs`.
+
+The lesson is not any of the three bugs. It is that a test suite written against
+your own interfaces cannot tell you whether you attached to someone else's
+correctly, and "blocked on someone" deserves one grep of their package before
+you believe it.
+
+## 32. CIS-8004's `setAgentWallet` message layout is published after all
+
+Finding 28 recorded that the agent's payment wallet could not be set, because
+the entrypoint needs a signed proof whose byte layout was not documented
+anywhere we could find.
+
+It is documented now, at proposals.concordium.com/CIS/cis-8004.html (read
+8 December 2026): a fixed 162-byte message, signed by the **new wallet** to
+prove it controls itself, sent by the **owner**, who is the only caller the
+contract accepts.
+
+```
+SetAgentWalletSigningData ::= ("CIS-8004/v1/setAgentWallet": Byte²⁶)
+                               (token_id: Byte⁸)        // raw LE u64, NOT the
+                                                        // length-prefixed form
+                               (owner: AccountAddress)
+                               (new_wallet: AccountAddress)
+                               (wallet_set_nonce: Byte⁸)
+                               (deadline: Timestamp)
+                               (contract_address: ContractAddress)
+                               (genesis_hash: BlockHash)
+```
+
+Two details are worth keeping. The contract derives `contract_address` and
+`genesis_hash` itself rather than taking them as parameters, so a signature made
+for testnet cannot be replayed on mainnet. And `token_id` is serialized here as
+a bare little-endian u64, *not* as the length-prefixed `AgentTokenId` wire form
+used everywhere else in the same contract — the one place in the standard where
+the same value has two encodings, and the one that a careful implementer will
+get wrong first.
+
+The schema did not have to be guessed either: it is embedded in the deployed
+module, so `getEmbeddedSchema(sourceModule)` reads the real parameter layout off
+the chain. `scripts/set-agent-wallet.mjs` does that rather than carrying a copy
+that can go stale against a redeploy.

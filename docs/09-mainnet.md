@@ -20,7 +20,7 @@ These are not testnet shortcuts that would have to be undone.
 | **No privileged account** | There is no admin key, no pause, no upgrade entrypoint. Nothing the author holds can alter or revive anyone's relationship. The cost is that a contract bug means a new deployment and a migration, which is the right trade for an authority contract and is the reason it was written this way from the first commit. |
 | **No money held** | The contract moves no tokens and holds no balance. A bug cannot lose funds; it can only fail to authorise, which fails closed. |
 | **Token-agnostic amounts** | Caps are `u128` base units with the token named in the signed terms. A PLT stablecoin needs no contract change — only a different `token_id` and `decimals` in the terms. |
-| **No fork of x402** | The tenth rule is a resource-server extension registered against Concordium's hosted facilitator. There is no forked facilitator to keep in step with upstream, and no sponsor account to fund for payments. |
+| **No fork of x402** | The tenth rule is a resource-server extension registered against whichever facilitator the shop points at. There is no forked facilitator to keep in step with upstream. Coin runs one on testnet (`scripts/facilitator.mjs`) because x402's documentation says anyone can, and it is upstream's own implementation unchanged; a hosted facilitator is one environment variable away. |
 | **The registry is not in the payment path** | The contract stores the registry pointer and never calls it. A cross-contract query per settlement would have made registry latency a payment dependency. |
 | **Keyless verification** | Every claim in the README is checkable with `invokeContract` reads and the public explorer. That property does not change on mainnet. |
 

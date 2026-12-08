@@ -28,10 +28,11 @@ import { CATALOGUE, buildPaymentOption, findItem } from "./catalogue.js";
  * other, and the one that matters is the one nobody runs locally. Both call
  * this now, so there is a single description of how Coin attaches to x402.
  *
- * Coin does not run a facilitator. The extension's hooks run around whichever
- * facilitator the shop points at, which here is Concordium's hosted one, so
- * there is no forked facilitator to keep in step with upstream and no sponsor
- * account to fund for the payments themselves.
+ * Coin does not fork a facilitator. The extension's hooks run around whichever
+ * facilitator the shop points at -- a hosted one, or the one
+ * `scripts/facilitator.mjs` runs, which is upstream's own implementation
+ * unchanged. Either way there is nothing of x402's to keep in step with
+ * upstream, and the shop's code does not know which it got.
  */
 export interface MiddlewareParts {
   readonly shop: ShopIdentity;

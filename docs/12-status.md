@@ -7,7 +7,7 @@ The rule for this file: something is in **Done** only if a stranger can check it
 without me present, and I have watched it pass. Everything else is in **Not
 done** or **Partly done**, however close it feels. "Nearly" is not a state.
 
-Counts: 634 TypeScript tests across 16 projects and 29 contract tests, green on
+Counts: 646 TypeScript tests across 16 projects and 29 contract tests, green on
 [CI](https://github.com/Demiladepy/Coin/actions/workflows/ci.yml), which is how
 you check that line without taking my word for it.
 
@@ -20,7 +20,7 @@ you check that line without taking my word for it.
 | 1 | The relationship contract exists and is deployed | [`13270,0`](https://testnet.ccdscan.io/contracts?dcount=1&dentity=contract&dcontractAddressIndex=13270&dcontractAddressSubIndex=0) on Concordium testnet, 12 entrypoints, embedded schema |
 | 2 | The agent cannot call any entrypoint | `cargo test --test tests` → `agent_key_is_rejected_on_every_entrypoint` |
 | 3 | 29 contract properties, one test each | The CI job named "29 contract tests" |
-| 4 | 634 TypeScript tests, 16 projects, 0 failures | The CI job named "634 TypeScript tests", counts in its log |
+| 4 | 646 TypeScript tests, 16 projects, 0 failures | The CI job named "646 TypeScript tests", counts in its log |
 | 5 | The whole workspace typechecks under `strict` + `exactOptionalPropertyTypes` | Same CI run, `pnpm -r typecheck` step |
 | 6 | A consent anchor written on chain by a verifier | [`575c4c65…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=575c4c655c4d867b0f6a27c8d9138ea9c67ca7b5fd088fd63cf4d610e07052aa) — `REGISTER_DATA`, 77 bytes of CBOR |
 | 7 | A relationship created and accepted on chain, by two parties | Relationship 5: create [`9719cec2…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=9719cec2ffd14dab81df64784466bb617b6ab21cb3d5641a97c43c6ea433c8fd), accept [`f5526f47…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=f5526f4775c6e6362652bd00c5d5a02bf32aacf0ef1abad173b8f5e86891fe1c) |
@@ -39,7 +39,7 @@ you check that line without taking my word for it.
 | 20 | The relationship readable back with no keys, no node, no account | `node scripts/verify-live.mjs` |
 | 21 | No `concordium-client` needed for any of it | Every script above drives the chain through `@concordium/web-sdk` |
 | 22 | The x402 extension spec, written to be opened upstream | [`specs/extensions/coin-authority.md`](../specs/extensions/coin-authority.md) |
-| 23 | 30 findings written up, including two that changed the contract | [`docs/01-findings.md`](01-findings.md) |
+| 23 | 32 findings written up, including two that changed the contract | [`docs/01-findings.md`](01-findings.md) |
 | 24 | A claims ledger that lists what is *not* proven | [`docs/CLAIMS.md`](CLAIMS.md) |
 
 That is the honest Done list. Twenty-four items, every one of them with a link
@@ -51,41 +51,64 @@ or a command.
 
 Ordered by how much each one costs the submission.
 
-### 1. x402 settlement has never run against the live facilitator
+### 1. x402 settlement: run for real, and now blocked one step further on
 
-**State: not done.** `POST /orders` on the deployment answers `503`.
+**State: a payment settled; the cap did not move, and the reason is correct.**
 
-What exists and is tested in rehearsal against upstream's real interfaces: the
-resource-server extension, all five hooks, the tenth rule run at verify and
-again at settle, the exactly-once `record_spend`, `AfterSettleAbortError` on an
-unrecorded spend, and the signed offers and receipts.
+On 8 December 2026 a real x402 payment went through for the first time: 18 CCD
+on relationship 5, settled on Concordium testnet, transaction
+[`a0ab12f1...`](https://ccdexplorer.io/testnet/transaction/a0ab12f1b18b221f6a59ffc089f77f49729055594971dd42f0afb9fd657c2fa2).
 
-What has never happened: a payment going through Concordium's hosted facilitator
-and being refused or allowed by Coin at `/verify`.
+It was never blocked on a key. x402's own documentation says anyone can run a
+facilitator, and `@x402/concordium` ships the implementation as
+`exact/facilitator`. [`scripts/facilitator.mjs`](../scripts/facilitator.mjs) is
+upstream's `x402Facilitator` and upstream's `ExactConcordiumScheme` with an HTTP
+shell and a bearer check -- not a fork, and one environment variable away from a
+hosted facilitator whenever one exists.
 
-**This is the biggest hole in the submission.** The headline is "x402 checks
-nine rules, Coin adds the tenth", and the tenth has not run in the place the
-sentence describes. The on-chain `OverCap` refusal is the deeper check and it is
-real, but it is the contract refusing, not the gate.
+Running it found three things no test could ([finding 31](01-findings.md)):
 
-**Blocked on:** a facilitator API key. One key, then a redeploy.
+| what | effect |
+|---|---|
+| `POST /orders/<sku>` had no handler | an unpaid request got a correct 402; a **paid** one got 404 |
+| no route declared the Coin extension | the nine rules ran, **the tenth did not**, and the cap was never debited |
+| `loadSigner` could not read this repo's own key files | the one place the shop holds a key failed at the first settlement |
 
-Everything around that key is now in place and checkable without it:
+All three are fixed, with tests that would have caught them
+([`apps/wine-shop/test/payments.test.ts`](../apps/wine-shop/test/payments.test.ts)).
 
-- `GET /coin/settlement` on the deployment names every setting settlement
-  needs and which ones are missing. It contacts nothing; it reports what the
-  shop was configured with.
-- `node scripts/check-settlement.mjs` runs the four checks that would fail, in
-  order: the settings, the facilitator accepting the key, `exact` on this
-  network, and **the chain agreeing the configured account may book a spend**.
-  On this repository today it reports one failure, the key.
-- The shop refuses to enable settlement on a facilitator key alone. A shop
-  that can take money but cannot book it has a cap that is never debited,
-  which is worse than one that takes no money, so `planSettlement` requires a
-  spend-recorder key too and the 503 says so.
-- The x402 wiring is in one place (`apps/wine-shop/src/payments.ts`), shared
-  by the local server and the deployment, so the path nobody runs locally
-  cannot drift from the path that is tested.
+**Where it stands now.** With the tenth rule actually running, it refuses the
+payment at sub-rule 10.6: the CIS-8004 registry routes this agent's payments to
+the *owner* account, not the agent's. That is the check working — owner and
+agent are different parties and the registry said they were the same one.
+
+**Blocked on:** one owner-signed transaction. The `setAgentWallet` message
+layout, which [finding 28](01-findings.md) recorded as undocumented, is
+published now ([finding 32](01-findings.md)), and
+[`scripts/set-agent-wallet.mjs`](../scripts/set-agent-wallet.mjs) builds it:
+
+```powershell
+node scripts/set-agent-wallet.mjs           # dry run, prints what it would send
+node scripts/set-agent-wallet.mjs --send
+```
+
+Everything else is in place and checkable:
+
+- `GET /coin/settlement` names every setting settlement needs and which are
+  missing. It contacts nothing; it reports what the shop was configured with.
+- `node scripts/check-settlement.mjs` runs four checks in the order they fail:
+  the settings, the facilitator accepting the key, `exact` on this network, and
+  **the chain agreeing the configured account may book a spend**. With the local
+  facilitator running it reports zero failures.
+- `node scripts/live-pay.mjs <sku> <shop-url>` is the whole thing end to end:
+  read the cap, 402, sign, pay, read the cap again. It exits non-zero if money
+  moved and the cap did not, which is the only outcome worse than a refusal.
+- The shop refuses to enable settlement on a facilitator key alone. A shop that
+  can take money but cannot book it has a cap that is never debited, so
+  `planSettlement` requires a spend-recorder key too and the 503 says so.
+- The x402 wiring is in one place (`apps/wine-shop/src/payments.ts`), shared by
+  the local server and the deployment, so the path nobody runs locally cannot
+  drift from the path that is tested.
 
 ### 2. No demo video
 
