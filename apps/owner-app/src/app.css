@@ -1025,3 +1025,22 @@ button.group__row:hover {
   color: var(--ink-faint);
   font-weight: 500;
 }
+
+/* Grid and flex items default to min-width:auto, which means a child's
+   min-content width wins over the track. At 375px that made the list column
+   448px wide inside a 375px page and cut the amounts off the right edge. */
+.split__main,
+.split__rail {
+  min-inline-size: 0;
+}
+.listhead__note {
+  flex: 1 1 100%;
+  min-inline-size: 0;
+}
+.group__body,
+.group__amount {
+  min-inline-size: 0;
+}
+.group__title {
+  overflow-wrap: anywhere;
+}
