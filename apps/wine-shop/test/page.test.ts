@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CoinDecision } from "@coin/shop";
 import { DecisionLog } from "@coin/shop";
 import type { ShopIdentity } from "../src/catalogue.js";
-import type { ProofSnapshot } from "../src/page.js";
+import type { ProofSnapshot, ShopPageModel } from "../src/page.js";
 import { decisionsPayload, esc, phaseWords, renderShopPage } from "../src/page.js";
 import { ccdScanContractUrl, leaseWords, proofOf, proofReader } from "../src/live.js";
 
@@ -395,5 +395,42 @@ describe("the strip's reader", () => {
     // Same object, same timestamp: the age counter is counting from the read,
     // which is the claim the strip makes.
     expect(second?.readAt).toBe(first?.readAt);
+  });
+});
+
+describe("when there is no snapshot, the page says which of three things happened", () => {
+  function render(over: Partial<ShopPageModel>) {
+    return renderShopPage({
+      proof: null,
+      shop,
+      contractAddress: "13270,0",
+      decisions: [],
+      counts: { allowed: 0, refused: 0 },
+      live: true,
+      ...over,
+    });
+  }
+
+  it("calls its numbers invented only when there is no contract at all", () => {
+    expect(render({ contractAddress: null })).toContain("every number on this page is invented");
+  });
+
+  it("does not call real data invented when the read merely failed", () => {
+    const html = render({ proofError: "14 UNAVAILABLE: No connection established" });
+    expect(html).not.toContain("invented");
+    expect(html).toContain("failed to ask");
+    expect(html).toContain("nothing here has been refused");
+    expect(html).toContain("14 UNAVAILABLE: No connection established");
+  });
+
+  it("says the chain answered none when the chain answered none", () => {
+    const html = render({});
+    expect(html).not.toContain("invented");
+    expect(html).not.toContain("failed to ask");
+    expect(html).toContain("The chain answered; the answer was none.");
+  });
+
+  it("escapes whatever the transport put in the error", () => {
+    expect(render({ proofError: "<img src=x onerror=alert(1)>" })).not.toContain("<img src=x");
   });
 });

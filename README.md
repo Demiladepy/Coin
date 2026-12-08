@@ -18,7 +18,7 @@ Built for the **Concordium Trusted Agents Hackathon**, December 2026.
 | **Live** | **https://coin-concordium.vercel.app** — the shop at `/`, the owner's dashboard at `/owner` |
 | **Contract** | [`13270,0`](https://testnet.ccdscan.io/contracts?dcount=1&dentity=contract&dcontractAddressIndex=13270&dcontractAddressSubIndex=0) on Concordium testnet |
 | **Agent** | [CIS-8004 token **1829**](https://agent-registry.concordium.com) — `JyP9UavkBYpLv6tjwdVxr` |
-| **Tests** | [![tests](https://github.com/Demiladepy/Coin/actions/workflows/ci.yml/badge.svg)](https://github.com/Demiladepy/Coin/actions/workflows/ci.yml) 617 TypeScript across 16 projects · 29 against the real Wasm module · 0 failures |
+| **Tests** | [![tests](https://github.com/Demiladepy/Coin/actions/workflows/ci.yml/badge.svg)](https://github.com/Demiladepy/Coin/actions/workflows/ci.yml) 621 TypeScript across 16 projects · 29 against the real Wasm module · 0 failures |
 | **Demo video** | _link here_ |
 | **Deck** | _link here_ |
 

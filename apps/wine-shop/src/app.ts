@@ -112,19 +112,29 @@ export function createApp(config: WineShopConfig): Express {
     ) as unknown as express.RequestHandler;
 
   /**
-   * The relationship, or null if there is none to read or it could not be read.
+   * The relationship, and if there is none, why there is none.
    *
-   * Swallowing the error is right here and wrong everywhere else in this
-   * project: this is decoration for a page that works without it, and the
-   * routes that decide anything let the failure propagate.
+   * The error is kept rather than flattened into null because the page says
+   * different things in the three cases, and getting that wrong is the one
+   * failure this project cannot afford: a cold instance whose chain read timed
+   * out was telling readers that every number on the page was invented, which
+   * is not true and is the exact opposite of what had happened.
+   *
+   * Catching at all is right here and wrong everywhere else: this is a strip
+   * on a page that works without it, and the routes that decide anything let
+   * the failure propagate.
    */
-  const readProof = async (): Promise<ProofSnapshot | null> => {
-    if (config.proof === undefined) return null;
+  const readProof = async (): Promise<{
+    readonly proof: ProofSnapshot | null;
+    readonly proofError: string | null;
+  }> => {
+    if (config.proof === undefined) return { proof: null, proofError: null };
     try {
-      return await config.proof();
+      return { proof: await config.proof(), proofError: null };
     } catch (error) {
-      console.error(`[coin] could not read the relationship for the page: ${String(error)}`);
-      return null;
+      const detail = error instanceof Error ? error.message : String(error);
+      console.error(`[coin] could not read the relationship for the page: ${detail}`);
+      return { proof: null, proofError: detail };
     }
   };
 
@@ -138,7 +148,7 @@ export function createApp(config: WineShopConfig): Express {
   app.get("/", async (_req, res) => {
     res.type("html").send(
       renderShopPage({
-        proof: await readProof(),
+        ...(await readProof()),
         shop: config.shop,
         contractAddress: config.contractAddress ?? null,
         decisions: decisions.entries,
@@ -152,7 +162,7 @@ export function createApp(config: WineShopConfig): Express {
   app.get("/coin/decisions", async (_req, res) => {
     res.json({
       ...(decisionsPayload(decisions.entries, decisions.counts, config.shop) as object),
-      proof: await readProof(),
+      ...(await readProof()),
     });
   });
 

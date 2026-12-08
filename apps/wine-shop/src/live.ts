@@ -238,7 +238,14 @@ export function proofReader(
     // burst of chain reads.
     inFlight ??= (async () => {
       try {
-        const status = await world.deps.resolve(config.terms.agent, config.terms.shop.account);
+        // One retry. The first gRPC call out of a cold serverless instance
+        // sets up a TLS connection to a public node and sometimes does not
+        // finish in time; the second one has the channel. The guard does not
+        // retry and must not — a payment decision that cannot read the
+        // contract fails closed, immediately.
+        const status = await world.deps
+          .resolve(config.terms.agent, config.terms.shop.account)
+          .catch(async () => world.deps.resolve(config.terms.agent, config.terms.shop.account));
         const proof = status === null ? null : proofOf(status, config.contract);
         held = { at: Date.now(), proof };
         return proof;

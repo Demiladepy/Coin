@@ -53,6 +53,13 @@ export interface ProofSnapshot {
 export interface ShopPageModel {
   /** The relationship on chain, or null when the shop has no chain to read. */
   readonly proof: ProofSnapshot | null;
+  /**
+   * Why `proof` is null, when it is null because the read failed.
+   *
+   * Null here with a contract configured means the chain answered and had no
+   * relationship for this pair, which is a different sentence.
+   */
+  readonly proofError?: string | null;
   readonly shop: ShopIdentity;
   /** `<index>,<subindex>`, or null when the shop is running without a chain. */
   readonly contractAddress: string | null;
@@ -163,8 +170,7 @@ function renderProof(model: ShopPageModel): string {
   const p = model.proof;
   if (p === null) {
     return `<section class="proof proof--none">
-  <p class="proof__none">No contract configured, so this shop has no relationship to show.
-  It is running on an in-memory relationship and every number on this page is invented.</p>
+  <p class="proof__none">${noProofWords(model)}</p>
   ${renderIdent(model)}
 </section>`;
   }
@@ -220,6 +226,32 @@ function renderProof(model: ShopPageModel): string {
  * because the distinction between "what the contract says" and "what this
  * server claims" is the one a judge should never have to guess at.
  */
+/**
+ * Three different things, and never the wrong one of them.
+ *
+ * Dev mode's numbers are invented and it says so. A configured contract with
+ * nothing to show is the chain answering "no such relationship". A read that
+ * could not be made is neither: saying "invented" there would be a false
+ * statement about real data, made by the page whose entire argument is that
+ * its numbers come from somewhere a reader can check. This project's rule is
+ * that failing to ask and being told no are not the same, and this is where a
+ * reader meets it first.
+ */
+function noProofWords(model: ShopPageModel): string {
+  if (model.contractAddress === null) {
+    return `No contract configured, so this shop has no relationship to show.
+  It is running on an in-memory relationship and every number on this page is invented.`;
+  }
+  const error = model.proofError ?? null;
+  if (error !== null) {
+    return `The shop could not reach contract ${esc(model.contractAddress)} just now, so the
+  relationship is not on screen. It <em>failed to ask</em> &mdash; which is not the same as being
+  told no, and nothing here has been refused. <span class="mono">${esc(error)}</span>`;
+  }
+  return `Contract ${esc(model.contractAddress)} is configured and has no relationship between
+  this shop and that agent. The chain answered; the answer was none.`;
+}
+
 function renderIdent(model: ShopPageModel): string {
   const { shop } = model;
   return `<dl class="ident">
