@@ -26,6 +26,9 @@ The rules this script is written to:
 ## Before you hit record
 
 - Browser at 1280 wide, zoom 100%, one tab, no bookmarks bar.
+- Decide which shop. The deployed link is the one to record: it is what a
+  judge will open, and it holds no key, which is a claim worth showing rather
+  than asserting. The local shop is the only one that produces a 402.
 - Open the console page and press **Clear**, so every beat starts empty.
 - Have a second tab on CCDScan, contract 13270,0, already loaded.
 - Check the clock: the lease on relationship 5 expires 14 December 2026. If you
@@ -70,11 +73,31 @@ Let the JSON land. Point at three numbers.
 
 **Press beat 3.** `POST /orders/wine-rioja-2021`.
 
+What you say depends on which shop you are recording against, and the page
+tells you which: the chip at the top right says either "Taking payments" or
+"No facilitator configured".
+
+**On the deployed link** (no facilitator, no key), you get a 503:
+
+> "It will not even take the money.
+>
+> This server holds no key that can debit the cap on chain. So rather than
+> accept a payment it could not account for, it refuses. Authority fails
+> closed, and bookkeeping fails open: a cap it cannot update is a cap it
+> cannot trust, so it does not trade."
+
+**On the local shop** (`http://localhost:4021/coin/console`), you get a 402
+and the decoded `PAYMENT-REQUIRED` header underneath it:
+
 > "An agent orders a bottle. It gets a 402 with the price and the account to
 > pay. Exactly what x402 does for a shop that has never heard of this project.
 >
 > That matters: the agent is unmodified. There is no SDK to adopt and nothing
 > for it to send. Coin lives on the shop's side of the wire."
+
+Record against the deployed link. The 503 is the better beat, it is the link a
+judge will open, and the sentence about being unmodified still belongs
+somewhere: say it over beat 2.
 
 ---
 
