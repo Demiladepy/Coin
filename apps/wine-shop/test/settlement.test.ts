@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { planSettlement, settlementPayload } from "../src/settlement.js";
 
 const FULL = {
-  COIN_FACILITATOR_URL: "https://x402.testnet.concordium.com",
+  COIN_FACILITATOR_URL: "https://facilitator.example",
   COIN_FACILITATOR_API_KEY: "sk-not-a-real-key",
   COIN_SPEND_RECORDER_ACCOUNT: "35P5nr88KTfAhVUatdS9SNVvxcDWibDFD4vLDAbF4rJzS9qybC",
   COIN_SPEND_RECORDER_KEY_FILE: "C:/Users/User/coin-keys/shop.export.json",
@@ -88,7 +88,7 @@ describe("what /coin/settlement serves", () => {
     const payload = settlementPayload(planSettlement(FULL)) as {
       facilitator: { url: string };
     };
-    expect(payload.facilitator.url).toBe("https://x402.testnet.concordium.com");
+    expect(payload.facilitator.url).toBe("https://facilitator.example");
   });
 
   it("says it contacted nothing, so a pass here is not mistaken for a working key", () => {

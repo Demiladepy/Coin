@@ -88,7 +88,7 @@ export function planSettlement(env: SettlementEnv): SettlementPlan {
   if (facilitatorUrl === null) {
     missing.push({
       name: FACILITATOR_URL,
-      why: "the facilitator's base URL, e.g. https://x402.testnet.concordium.com.",
+      why: "the facilitator's base URL -- a local one you run (@x402/concordium ships the implementation) or a hosted one whose hostname you have confirmed. Not a guessed hostname: that is where a bearer token goes to leak.",
     });
   }
   if (recorderKeyFile === null) {
