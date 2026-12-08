@@ -190,7 +190,9 @@ not used at all. Neither box gets ticked.
 
 **Still not done:** reputation appears in neither UI (item 12), there is no dark
 mode, and nothing has been tested with a screen reader. Both pages have been
-looked at only at 1440px; the narrow layouts are written but unverified.
+checked at 1440px and at 375px — measured, not eyeballed, because a sideways
+scroll reads as a crop in a screenshot — and nowhere in between. On a phone the
+list row truncates the shop domain and the relationship id.
 
 ---
 
