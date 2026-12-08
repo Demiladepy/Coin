@@ -1220,3 +1220,36 @@ for 61 CCD against the same cap: `OverCap`, spent counter unmoved. The
 enforcement is on chain and checkable. What is not yet on chain is one
 transaction that carries an x402 settlement and the `record_spend` together,
 and `docs/09-mainnet.md` says so in those words.
+
+## 34. The renewal key, used for real
+
+8 December 2026. The renewer role was in the contract and in 33 tests, and had
+never been exercised on chain. It has now:
+[`0c54ebca…28bc39`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=0c54ebca1a6af97ec2184aaf2668af0ab37eda6601a0581e59fcedabb628bc39)
+moved relationship 5's lease from 14 December to 15 December, sent by the
+renewal key rather than by the owner. `scripts/renew.mjs` is the script.
+
+The role exists because a lease a human has to renew is a lease that lapses at
+3am on a Saturday. Which means the renewal key lives on an always-online
+server, which makes it the key most likely to be compromised. So the contract
+treats it as its own role: it may replace the lease and it may do nothing
+else, the owner can rotate it without revoking the relationship, and
+`RenewerCannotBeAgent` stops it being quietly pointed at the agent.
+
+Two details worth having written down.
+
+`renew` **replaces** the lease measured from now rather than adding to it, and
+the contract caps the window at `MAX_LEASE_SECONDS`. So no value a compromised
+renewal key could pass grants more future authority than the owner's own
+ceiling. The worst a stolen renewer can do is keep a relationship alive that
+the owner wanted to lapse, and the owner's revoke still ends it instantly.
+
+Renewing a lease that has **already** lapsed is allowed on purpose. That is
+the owner's renewal service coming back after an outage, not an escalation.
+Revoked and ended relationships are terminal and can never be renewed.
+
+`scripts/renew.mjs --send --limits` also sends a `revoke` and a `set_renewer`
+from the renewal key so that both refusals sit on a public explorer next to
+the success. Those two are behind their own flag rather than inside `--send`,
+because a script that puts the word revoke on a live relationship should say
+so in its own name.

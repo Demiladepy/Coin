@@ -18,5 +18,7 @@
   "verifier": "35P5nr88KTfAhVUatdS9SNVvxcDWibDFD4vLDAbF4rJzS9qybC",
   "paymentAmount": "18000000",
   "overCapRefusal": "09505fad1c6dc341b63ef9e2cdc90a668d053b401873a941e7eaddb84c32fc6a",
-  "spentAfter": "36000000"
+  "spentAfter": "36000000",
+  "renew": "0c54ebca1a6af97ec2184aaf2668af0ab37eda6601a0581e59fcedabb628bc39",
+  "leaseExpiry": "2026-12-15T14:23:39.033Z"
 }
