@@ -11,6 +11,9 @@ importers:
       '@coin/consent':
         specifier: workspace:*
         version: link:packages/consent
+      '@coin/contract-client':
+        specifier: workspace:*
+        version: link:packages/contract-client
       '@coin/policy':
         specifier: workspace:*
         version: link:packages/policy
@@ -23,6 +26,12 @@ importers:
       '@types/node':
         specifier: ^22
         version: 22.20.7
+      '@x402/concordium':
+        specifier: 2.32.0
+        version: 2.32.0(@protobuf-ts/runtime-rpc@2.11.1)(cbor2@1.12.0)
+      '@x402/core':
+        specifier: 2.32.0
+        version: 2.32.0
       '@x402/extensions':
         specifier: 2.32.0
         version: 2.32.0(typescript@5.9.3)

@@ -62,24 +62,35 @@ export function loadSigner(path: string, options: LoadSignerOptions): CoinSigner
     );
   }
 
-  let wallet: ReturnType<typeof parseWallet>;
+  // Two shapes are accepted, because this project writes one of them itself.
+  //
+  //   1. A Concordium Wallet export — `{ type, v, environment, value }`.
+  //   2. The small per-role file `scripts\save-key.ps1` writes —
+  //      `{ role, address, network, signKey, verifyKey, savedAt }`.
+  //
+  // Only the first was accepted until 8 December 2026, which meant the one
+  // place the shop holds a key could not read any key this repository's own
+  // tooling had ever produced. It failed at the first real settlement, not at
+  // boot of the dev shop, so nothing caught it until a payment was attempted.
+  let loaded: { readonly environment: string; readonly address: string; readonly build: () => CoinSigner["signer"] };
   try {
-    wallet = parseWallet(text);
+    const wallet = parseWallet(text);
+    loaded = {
+      environment: wallet.environment,
+      address: wallet.value.address,
+      build: () => buildAccountSigner(wallet),
+    };
   } catch {
-    // Deliberately not including the parse error: a JSON parser quotes the
-    // text it choked on, and the text is a private key.
+    loaded = parseRoleFile(text, full);
+  }
+
+  if (loaded.environment !== options.network) {
     throw new CoinContractError(
-      `the file at ${full} is not a Concordium wallet export; export the account from the wallet and use that file`,
+      `the key at ${full} is a ${loaded.environment} key and this is configured for ${options.network}; refusing to sign`,
     );
   }
 
-  if (wallet.environment !== options.network) {
-    throw new CoinContractError(
-      `the key at ${full} is a ${wallet.environment} key and this is configured for ${options.network}; refusing to sign`,
-    );
-  }
-
-  const address = wallet.value.address;
+  const address = loaded.address;
   if (options.expectAccount !== undefined && options.expectAccount !== address) {
     throw new CoinContractError(
       `the key at ${full} belongs to ${address}, not the ${options.expectAccount} this service was told to use`,
@@ -88,12 +99,62 @@ export function loadSigner(path: string, options: LoadSignerOptions): CoinSigner
 
   let signer: CoinSigner["signer"];
   try {
-    signer = buildAccountSigner(wallet);
+    signer = loaded.build();
   } catch {
-    throw new CoinContractError(`the wallet export at ${full} has no usable keys in it`);
+    throw new CoinContractError(`the key file at ${full} has no usable keys in it`);
   }
 
   return { address: AccountAddress.fromBase58(address), signer };
+}
+
+/**
+ * The per-role file `scripts\save-key.ps1` writes.
+ *
+ * Nothing here quotes the file's contents, for the same reason the wallet
+ * branch does not: the contents are a private key, and an error string ends up
+ * in logs and in a screen share.
+ */
+function parseRoleFile(
+  text: string,
+  full: string,
+): { readonly environment: string; readonly address: string; readonly build: () => CoinSigner["signer"] } {
+  let raw: Record<string, unknown>;
+  try {
+    raw = JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    throw new CoinContractError(
+      `the file at ${full} is neither a Concordium wallet export nor a key file this project wrote; write it with scripts\\save-key.ps1`,
+    );
+  }
+
+  const signKey = raw["signKey"];
+  const verifyKey = raw["verifyKey"];
+  const address = raw["address"];
+  const network = raw["network"];
+
+  if (typeof signKey !== "string" || !/^[0-9a-fA-F]{64}$/.test(signKey)) {
+    throw new CoinContractError(`the file at ${full} has no 64-character hex signKey in it`);
+  }
+  if (typeof address !== "string" || address === "") {
+    throw new CoinContractError(`the key file at ${full} names no account address`);
+  }
+  if (typeof network !== "string" || network === "") {
+    throw new CoinContractError(
+      `the key file at ${full} does not say which network it is for; refusing to sign rather than guess`,
+    );
+  }
+
+  return {
+    environment: network,
+    address,
+    build: () =>
+      buildAccountSigner({
+        accountKeys: {
+          keys: { 0: { keys: { 0: { signKey, verifyKey: typeof verifyKey === "string" ? verifyKey : "" } }, threshold: 1 } },
+          threshold: 1,
+        },
+      } as unknown as Parameters<typeof buildAccountSigner>[0]),
+  };
 }
 
 /**

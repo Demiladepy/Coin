@@ -330,7 +330,13 @@ export function createApp(config: WineShopConfig): Express {
     app.use(config.paymentMiddleware);
   }
 
-  app.post("/orders", (req: Request, res: Response) => {
+  /**
+   * Fulfil an order whose payment the middleware already accepted.
+   *
+   * Reaching here means x402 verified a payment and Coin's tenth rule allowed
+   * it. The extension books the spend in its `onAfterSettle` hook.
+   */
+  const fulfil = (sku: string, res: Response): void => {
     if (config.paymentMiddleware === undefined) {
       res.status(503).json({
         // With no note, nothing was configured, which is what an empty
@@ -341,14 +347,11 @@ export function createApp(config: WineShopConfig): Express {
       });
       return;
     }
-    const sku = String((req.body as { sku?: unknown } | undefined)?.sku ?? "");
     const item = findItem(sku);
     if (item === undefined) {
       res.status(400).json({ error: "no such item" });
       return;
     }
-    // Reaching here means x402 verified a payment and Coin's tenth rule allowed
-    // it. The extension books the spend in its `onAfterSettle` hook.
     res.status(201).json({
       ordered: item.sku,
       name: item.name,
@@ -356,6 +359,23 @@ export function createApp(config: WineShopConfig): Express {
       asset: config.shop.asset,
       deliverTo: "the address on the account",
     });
+  };
+
+  // The route the x402 middleware actually protects is `POST /orders/<sku>`:
+  // one protected route per catalogue item, so the item's category can travel
+  // in the payment requirements and the policy can judge what is being bought.
+  //
+  // Until 8 December 2026 the only handler was `POST /orders`, with the sku in
+  // the body. So an unpaid request got a correct 402 from the middleware, and
+  // a *paid* request got 404 from the router: the payment succeeded and the
+  // order did not exist. Nothing caught it, because the dev shop's tests drive
+  // the 402 and the test suite never completed a settlement.
+  app.post("/orders/:sku", (req: Request, res: Response) => {
+    fulfil(String(req.params["sku"]), res);
+  });
+
+  app.post("/orders", (req: Request, res: Response) => {
+    fulfil(String((req.body as { sku?: unknown } | undefined)?.sku ?? ""), res);
   });
 
   // --- non-payment routes ---------------------------------------------------

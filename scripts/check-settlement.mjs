@@ -18,27 +18,9 @@
 //
 // Reads .env if present. Prints no key material, ever, including on failure.
 import { readFileSync, existsSync } from "node:fs";
-import { resolve, dirname, relative, isAbsolute } from "node:path";
-import { fileURLToPath } from "node:url";
+import { resolve, relative, isAbsolute } from "node:path";
 import { planSettlement } from "../apps/wine-shop/dist/settlement.js";
-
-const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-
-// A tiny .env reader. Not dotenv: this script must run from a clean clone.
-function env() {
-  const merged = { ...process.env };
-  const path = resolve(REPO, ".env");
-  if (!existsSync(path)) return merged;
-  for (const line of readFileSync(path, "utf8").split(/\r?\n/)) {
-    const m = /^\s*([A-Z0-9_]+)\s*=\s*(.*)$/.exec(line);
-    if (m === null) continue;
-    // The real environment wins, so CI and a shell override the file.
-    if (merged[m[1]] === undefined || merged[m[1]] === "") {
-      merged[m[1]] = m[2].replace(/^["']|["']$/g, "").trim();
-    }
-  }
-  return merged;
-}
+import { env, REPO } from "./_env.mjs";
 
 let failed = 0;
 const ok = (what) => console.log(`  PASS  ${what}`);
@@ -59,8 +41,20 @@ if (plan.ready) {
 } else {
   for (const m of plan.missing) no(`${m.name} is not set`, m.why);
 }
-if (plan.facilitatorUrl !== null && !plan.facilitatorUrl.startsWith("https://")) {
+// http is a key in the clear -- unless it never leaves the machine. A
+// facilitator on 127.0.0.1 is the supported way to run one (x402's own docs:
+// "anyone can run a facilitator"), and demanding TLS on loopback would push
+// people towards a self-signed certificate, which is worse.
+const LOOPBACK = /^http:\/\/(127\.0\.0\.1|\[::1\]|localhost)(:\d+)?(\/|$)/;
+if (
+  plan.facilitatorUrl !== null &&
+  !plan.facilitatorUrl.startsWith("https://") &&
+  !LOOPBACK.test(plan.facilitatorUrl)
+) {
   no("the facilitator URL is not https", `an API key sent over ${plan.facilitatorUrl} is a key in the clear`);
+}
+if (plan.facilitatorUrl !== null && LOOPBACK.test(plan.facilitatorUrl)) {
+  console.log("  NOTE  the facilitator is on this machine (scripts/facilitator.mjs), not a hosted one");
 }
 if (plan.recorderKeyFile !== null) {
   const full = resolve(plan.recorderKeyFile);

@@ -14,7 +14,7 @@ import { ExactConcordiumScheme } from "@x402/concordium/exact/server";
 import type { RequestHandler } from "express";
 import type { CoinAuthorityDeps, ReconciliationGap, SpendRecorder } from "@coin/authority";
 import type { ReceiptBook } from "@coin/receipts";
-import { DecisionLog, createCoinExtension, issueActionToken } from "@coin/shop";
+import { COIN_EXTENSION_KEY, DecisionLog, createCoinExtension, issueActionToken } from "@coin/shop";
 import type { ShopIdentity } from "./catalogue.js";
 import { CATALOGUE, buildPaymentOption, findItem } from "./catalogue.js";
 
@@ -102,13 +102,38 @@ export function buildPaymentMiddleware(parts: MiddlewareParts): RequestHandler {
 
   // One protected route per item. Each item's category travels in `extra.coin`
   // so the Cedar policy can judge *what* is being bought, not only how much.
+  //
+  // `extensions` is not decoration. x402 runs an extension's hooks for a route
+  // only if that route declares the extension by key: registering it on the
+  // server makes it available, declaring it here makes it run. Until
+  // 8 December 2026 no route declared it, so every hook in the table above was
+  // dead code against a real payment -- the nine rules ran, the tenth did not,
+  // the money moved and the cap was never debited. It passed every test,
+  // because the tests drive the extension directly.
+  return paymentMiddleware(buildRoutes(shop), server);
+}
+
+/**
+ * The protected routes, as a value, so a test can read what was declared
+ * rather than infer it from a running server.
+ */
+export function buildRoutes(shop: ShopIdentity): Record<string, RouteConfig> {
   const routes: Record<string, RouteConfig> = {};
   for (const item of CATALOGUE) {
     routes[`POST /orders/${item.sku}`] = {
       accepts: [buildPaymentOption(shop, item)],
+      // The shop's canonical resource, not the interface it happened to be
+      // reached on. The relationship on chain committed to a hash of this
+      // shop's domain, and the tenth rule checks the resource URL against it
+      // (10.5: a shop account may not be reused to charge under a different
+      // domain). Left to x402's default, the resource would be whatever Host
+      // header the request arrived with -- so the same shop would pass behind
+      // its own name and fail on localhost, a tunnel, or a preview URL.
+      resource: `https://${shop.domain}/orders/${item.sku}`,
       description: item.name,
       mimeType: "application/json",
+      extensions: { [COIN_EXTENSION_KEY]: { version: 1, rule: "tenth" } },
     };
   }
-  return paymentMiddleware(routes, server);
+  return routes;
 }

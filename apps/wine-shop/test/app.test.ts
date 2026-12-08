@@ -155,6 +155,36 @@ describe("the paid route", () => {
       .expect(503);
     expect(res.body.error).toBe("the key expired on Tuesday");
   });
+
+  // The route x402 protects is `POST /orders/<sku>`, one per catalogue item,
+  // so the item's category can travel in the payment requirements. Until
+  // 8 December 2026 the only handler was `POST /orders` with the sku in the
+  // body: an unpaid request got a correct 402 from the middleware, and a paid
+  // one got 404 from the router. The payment succeeded and the order did not
+  // exist. Nothing caught it, because no test ever completed a settlement.
+  describe("the route the middleware actually protects", () => {
+    const paid = () => app({ paymentMiddleware: (_req, _res, next) => next() });
+
+    it("fulfils POST /orders/<sku>", async () => {
+      const res = await request(paid()).post("/orders/wine-rioja-2021").send({}).expect(201);
+      expect(res.body.ordered).toBe("wine-rioja-2021");
+      expect(res.body.name).toBe("Rioja Reserva 2021");
+    });
+
+    it("still fulfils POST /orders with the sku in the body", async () => {
+      const res = await request(paid()).post("/orders").send({ sku: "groc-coffee" }).expect(201);
+      expect(res.body.ordered).toBe("groc-coffee");
+    });
+
+    it("answers 503 on the path form too when settlement is not configured", async () => {
+      const res = await request(app()).post("/orders/wine-rioja-2021").send({}).expect(503);
+      expect(res.body.checkYourself).toContain("/coin/settlement");
+    });
+
+    it("refuses an item that is not in the catalogue", async () => {
+      await request(paid()).post("/orders/wine-not-a-thing").send({}).expect(400);
+    });
+  });
 });
 
 describe("non-payment routes — the 1:15 beat", () => {

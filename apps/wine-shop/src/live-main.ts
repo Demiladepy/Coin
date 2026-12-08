@@ -13,13 +13,38 @@
  * rather than a configuration file.
  */
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createLiveApp, readTerms } from "./live.js";
+import { planSettlement } from "./settlement.js";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+
+/**
+ * Merge the repository's `.env` into the environment, real environment first.
+ *
+ * Without this, `pnpm start:live` starts a shop that cannot settle and says
+ * so, while `node scripts/check-settlement.mjs` — which does read `.env` —
+ * says everything is ready. Two tools disagreeing about the same machine is
+ * the kind of thing that eats an hour on the day of a demo.
+ */
+function loadEnvFile(): void {
+  const path = resolve(REPO, ".env");
+  if (!existsSync(path)) return;
+  for (const line of readFileSync(path, "utf8").split(/\r?\n/)) {
+    const match = /^\s*([A-Z0-9_]+)\s*=\s*(.*)$/.exec(line);
+    if (match === null) continue;
+    const [, name, value] = match;
+    if (name === undefined || value === undefined) continue;
+    if (process.env[name] === undefined || process.env[name] === "") {
+      process.env[name] = value.replace(/^["']|["']$/g, "").trim();
+    }
+  }
+}
+
+loadEnvFile();
 
 function contractAddress(): string {
   const fromEnv = process.env["COIN_CONTRACT"];
@@ -52,8 +77,20 @@ const port = Number(process.env["WINE_SHOP_PORT"] ?? 4021);
 app.listen(port, () => {
   const base = `http://localhost:${port}`;
   console.log(`\n[coin] LIVE — reading contract ${contract} on Concordium ${process.env["COIN_NETWORK"] ?? "testnet"}.`);
-  console.log(`[coin] No key, no funded account. Every chain call is a read.`);
-  console.log(`[coin] POST /orders answers 503 until a facilitator is configured.\n`);
+  // Say which of the two shops this actually is. The line below used to
+  // announce the 503 unconditionally, including on a process that was fully
+  // configured and about to take money -- a banner that is wrong half the
+  // time is worse than no banner, because it is the first thing a reader
+  // believes.
+  const settlement = planSettlement(process.env);
+  if (settlement.ready) {
+    console.log(`[coin] Settlement is ON. POST /orders will take money and book it against the cap.`);
+    console.log(`[coin] ${settlement.summary}`);
+    console.log(`[coin] Check it end to end:  node scripts/check-settlement.mjs\n`);
+  } else {
+    console.log(`[coin] No key, no funded account. Every chain call is a read.`);
+    console.log(`[coin] POST /orders answers 503: ${settlement.summary}\n`);
+  }
   console.log(`  The relationship, from chain   curl ${base}/coin/live`);
   console.log(`  An action token for it         curl ${base}/coin/action-token`);
   console.log(`  Then the action it allows      curl -H "authorization: Bearer <token>" ${base}/orders`);

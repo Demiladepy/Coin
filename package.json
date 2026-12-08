@@ -10,10 +10,13 @@
   },
   "devDependencies": {
     "@coin/consent": "workspace:*",
+    "@coin/contract-client": "workspace:*",
     "@coin/policy": "workspace:*",
     "@coin/registry": "workspace:*",
     "@concordium/web-sdk": "12.1.0",
     "@types/node": "^22",
+    "@x402/concordium": "2.32.0",
+    "@x402/core": "2.32.0",
     "@x402/extensions": "2.32.0",
     "esbuild": "^0.28.2",
     "typescript": "^5.9",
