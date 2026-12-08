@@ -39,6 +39,10 @@ const app =
         secret,
         grpc: process.env.CONCORDIUM_GRPC ?? "grpc.testnet.concordium.com:20000",
         network: process.env.COIN_NETWORK ?? "testnet",
+        // So /coin/console can print an id a viewer can paste into an
+        // explorer, and can ask /coin/would-you-allow about the right agent
+        // without the viewer assembling a query string.
+        relationshipId: String(live.relationshipId),
       });
 
 export default app;
