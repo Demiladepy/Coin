@@ -55,7 +55,7 @@ export function StopSheet({ shopDomain, spent, onConfirm, onCancel }: StopSheetP
           </li>
           <li>
             <Clock size={16} />
-            <span>The shop finds out the moment it checks — and it has to check before it takes money.</span>
+            <span>The shop finds out the moment it checks, and it has to check before it takes money.</span>
           </li>
           <li>
             <Lock size={16} />

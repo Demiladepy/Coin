@@ -615,8 +615,8 @@ export function createLiveApp(
             "hashed into it, so a stranger holding this token is refused exactly what the agent is refused -- and a revoke " +
             "refuses them both. Try it: the two routes below use this same token and disagree.",
           try: [
-            "GET  /orders                     — an action the owner allowed",
-            "POST /orders/ord_1/address       — an action the owner forbade",
+            "GET  /orders                     an action the owner allowed",
+            "POST /orders/ord_1/address       an action the owner forbade",
           ],
         });
       });

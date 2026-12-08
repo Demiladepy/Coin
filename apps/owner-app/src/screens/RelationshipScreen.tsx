@@ -61,7 +61,7 @@ export function RelationshipScreen({
           secondary={`of ${cap} left`}
         />
         {/* The domain is the identity, so it is the heading. The sentence
-            `viewCoin` writes is still here — as the line underneath, where it
+            `viewCoin` writes is still here, as the line underneath, where it
             reads as a sentence instead of wrapping to three lines of display
             type. */}
         <h1>{relationship.shopDomain}</h1>
@@ -132,7 +132,7 @@ export function RelationshipScreen({
           <p className="note">
             {view.face === "pending"
               ? "You can withdraw this request before the shop accepts it."
-              : "Stopping takes effect at once. Your agent keeps running — it just cannot buy here."}
+              : "Stopping takes effect at once. Your agent keeps running. It just cannot buy here."}
           </p>
         </>
       ) : (
@@ -148,7 +148,7 @@ export function RelationshipScreen({
           )}
           <p className="note">
             {status.state === "Revoked"
-              ? "You stopped this. Nothing brings it back — set up a new relationship instead."
+              ? "You stopped this. Nothing brings it back. Set up a new relationship instead."
               : status.state === "Ended"
                 ? "The shop closed this relationship."
                 : "This lapsed on its own because nothing renewed it. That is how it is meant to fail."}

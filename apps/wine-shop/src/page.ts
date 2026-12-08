@@ -76,7 +76,7 @@ export function renderShopPage(model: ShopPageModel): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(shop.domain)} — an x402 shop that checks the tenth rule</title>
+<title>${esc(shop.domain)}: an x402 shop that checks the tenth rule</title>
 <style>${CSS}</style>
 </head>
 <body>
@@ -99,7 +99,7 @@ export function renderShopPage(model: ShopPageModel): string {
     <p class="lede">
       x402's facilitator checks nine rules, all of them about the transaction.
       None of them asks whether the agent is <em>allowed</em> to be spending
-      here. This shop asks that — before it verifies, again before the money
+      here. This shop asks that: before it verifies, again before the money
       moves, and on actions that involve no money at all.
     </p>
   </section>
@@ -118,7 +118,7 @@ export function renderShopPage(model: ShopPageModel): string {
       </div>
       <p class="hint">${
         model.decisions.length > 0 && model.decisions.every((d) => d.origin === "self-check")
-          ? "Every authority decision this shop has made, newest first. Live. Nothing below was provoked by an agent yet &mdash; these are the three questions the shop asked itself when it started, against the real relationship."
+          ? "Every authority decision this shop has made, newest first. Live. No agent has provoked one yet. These three are the questions the shop asked itself when it started, against the real relationship."
           : "Every authority decision this shop has made, newest first. Live."
       }</p>
       <div id="feed" class="feed">${renderFeed(model.decisions, shop)}</div>
@@ -245,7 +245,7 @@ function noProofWords(model: ShopPageModel): string {
   const error = model.proofError ?? null;
   if (error !== null) {
     return `The shop could not reach contract ${esc(model.contractAddress)} just now, so the
-  relationship is not on screen. It <em>failed to ask</em> &mdash; which is not the same as being
+  relationship is not on screen. It <em>failed to ask</em>, which is not the same as being
   told no, and nothing here has been refused. <span class="mono">${esc(error)}</span>`;
   }
   return `Contract ${esc(model.contractAddress)} is configured and has no relationship between

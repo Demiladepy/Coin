@@ -76,7 +76,7 @@ const app = createLiveApp({
 const port = Number(process.env["WINE_SHOP_PORT"] ?? 4021);
 app.listen(port, () => {
   const base = `http://localhost:${port}`;
-  console.log(`\n[coin] LIVE — reading contract ${contract} on Concordium ${process.env["COIN_NETWORK"] ?? "testnet"}.`);
+  console.log(`\n[coin] LIVE. Reading contract ${contract} on Concordium ${process.env["COIN_NETWORK"] ?? "testnet"}.`);
   // Say which of the two shops this actually is. The line below used to
   // announce the 503 unconditionally, including on a process that was fully
   // configured and about to take money -- a banner that is wrong half the

@@ -35,7 +35,7 @@ const LEASES = [
   { hours: 1, label: "1 hour" },
   { hours: 24, label: "A day" },
   { hours: 72, label: "3 days" },
-  { hours: 168, label: "7 days — the longest allowed" },
+  { hours: 168, label: "7 days, the longest allowed" },
 ] as const;
 const PERIODS = [
   { days: 1, label: "day" },
@@ -268,7 +268,7 @@ export function Setup({
       {step === 2 ? (
         <section className="centered">
           <h1>What may it buy?</h1>
-          <p className="lede">Anything you do not choose is refused — by the shop, before it charges you.</p>
+          <p className="lede">Anything you do not choose is refused, by the shop, before it charges you.</p>
           <div className="options options--two" style={{ marginBlockStart: "var(--space-6)" }}>
             {CATEGORIES.map((category, index) => {
               const on = categories.includes(category);

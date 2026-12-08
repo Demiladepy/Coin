@@ -100,7 +100,7 @@ export function Dashboard({
         ) : (
           /* An ended relationship still has a `remaining` on chain, and
              printing it put "60.000000 of 60.000000 CCD" beside a row that
-             cannot spend anything — which reads as a full budget. The cap it
+             cannot spend anything, which reads as a full budget. The cap it
              had is worth keeping; the balance is not. */
           <span className="group__amount group__amount--spent num">
             none
@@ -150,7 +150,7 @@ export function Dashboard({
           <span className="band__v">
             {contractUrl === null || contractUrl === undefined ? (
               source === "demo" ? (
-                "nobody — this is demo data"
+                "nobody, because this is demo data"
               ) : (
                 "the contract, on every read"
               )

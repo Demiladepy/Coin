@@ -332,7 +332,7 @@ export function main(): void {
   app.listen(port, () => {
     const base = `http://localhost:${port}`;
     console.log(`
-[coin] DEV MODE — no chain, no keys, no facilitator.`);
+[coin] DEV MODE. No chain, no keys, no facilitator.`);
     console.log(`[coin] The policy, the terms hash and every refusal are real.`);
     console.log(`[coin] The relationship is a variable. Do not demo this.
 `);

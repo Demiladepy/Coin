@@ -19,7 +19,7 @@ export function SourceBar({ store }: { readonly store: Store }) {
         <span className="srcbar__dot" />
         <span className="srcbar__text">
           <strong>Demo data.</strong> Nothing here is on a chain
-          {store.sourceNote === "" ? "" : ` — ${store.sourceNote}`}.
+          {store.sourceNote === "" ? "" : `: ${store.sourceNote}`}.
         </span>
       </div>
     );
@@ -121,7 +121,7 @@ export function PendingBar({ store }: { readonly store: Store }) {
     const link = pending.hash === null ? null : store.explorerTransaction(pending.hash);
     return (
       <div className="pendbar pendbar--done">
-        <strong>{pending.what} — done.</strong>{" "}
+        <strong>{pending.what}: done.</strong>{" "}
         {link === null ? null : (
           <a href={link} target="_blank" rel="noreferrer noopener">
             see the transaction
@@ -135,8 +135,8 @@ export function PendingBar({ store }: { readonly store: Store }) {
     <div className="pendbar pendbar--busy">
       <span className="pendbar__spin" />
       {pending.kind === "signing"
-        ? `${pending.what} — waiting for your wallet`
-        : `${pending.what} — waiting for the chain to finalize it`}
+        ? `${pending.what}: waiting for your wallet`
+        : `${pending.what}: waiting for the chain to finalize it`}
     </div>
   );
 }
