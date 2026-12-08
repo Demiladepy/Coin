@@ -54,7 +54,14 @@ export function buildPaymentMiddleware(parts: MiddlewareParts): RequestHandler {
   const facilitator = new HTTPFacilitatorClient({
     url: parts.facilitatorUrl,
     createAuthHeaders: async () => {
-      const headers = { Authorization: `Bearer ${parts.facilitatorApiKey()}` };
+      const key = parts.facilitatorApiKey();
+      // Concordium's hosted facilitator authenticates with `x-api-key`, not
+      // `Authorization: Bearer`. It answers 401 to a bearer, with no hint that
+      // the header is the problem, so a correct key reads exactly like a wrong
+      // one. Both are sent: the hosted one reads x-api-key and ignores the
+      // other, and a facilitator that wants a bearer gets one. One shop
+      // configuration works against either without a code path for it.
+      const headers = { "x-api-key": key, Authorization: `Bearer ${key}` };
       return { verify: headers, settle: headers, supported: headers };
     },
   });

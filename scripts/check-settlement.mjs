@@ -76,7 +76,14 @@ if (!plan.facilitatorKeyPresent || plan.facilitatorUrl === null) {
   const url = `${plan.facilitatorUrl.replace(/\/$/, "")}/supported`;
   try {
     const response = await fetch(url, {
-      headers: { Authorization: `Bearer ${E.COIN_FACILITATOR_API_KEY}`, accept: "application/json" },
+      // Both, for the same reason payments.ts sends both: Concordium's hosted
+      // facilitator wants `x-api-key` and answers a bearer with a bare 401, so
+      // a correct key sent the wrong way is indistinguishable from a bad key.
+      headers: {
+        "x-api-key": E.COIN_FACILITATOR_API_KEY,
+        Authorization: `Bearer ${E.COIN_FACILITATOR_API_KEY}`,
+        accept: "application/json",
+      },
       signal: AbortSignal.timeout(15_000),
     });
     if (response.status === 401 || response.status === 403) {

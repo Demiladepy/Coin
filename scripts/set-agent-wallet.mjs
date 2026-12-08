@@ -37,7 +37,7 @@
 // The transaction itself is sent by the OWNER, because the contract rejects
 // anyone who is not the CIS-2 owner. So both keys are needed: the owner's to
 // send, the agent's to sign the proof. Neither is printed.
-import { createPrivateKey, sign as edSign } from "node:crypto";
+import { createHash, createPrivateKey, sign as edSign } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
@@ -153,7 +153,21 @@ const pkcs8 = Buffer.concat([
   Buffer.from("302e020100300506032b657004220420", "hex"),
   Buffer.from(agent.signKey, "hex"),
 ]);
-const signature = edSign(null, message, createPrivateKey({ key: pkcs8, format: "der", type: "pkcs8" }));
+// Concordium account signatures are not over the message. The host function
+// a contract uses to check one (`check_account_signature`, the same primitive
+// CIS-3 `permit` is built on) verifies Ed25519 over
+//   SHA256( account_address || eight zero bytes || message )
+// so that a signature produced for a contract can never be replayed as an
+// account transaction signature, whose sign hash is computed differently.
+// Signing the 162 bytes directly gives a well-formed signature that the
+// registry rejects with InvalidAgentWalletProof (-7212), which reads exactly
+// like a wrong key.
+const prehash = createHash("sha256")
+  .update(Buffer.from(AccountAddress.toBuffer(AccountAddress.fromBase58(agent.address))))
+  .update(Buffer.alloc(8))
+  .update(message)
+  .digest();
+const signature = edSign(null, prehash, createPrivateKey({ key: pkcs8, format: "der", type: "pkcs8" }));
 
 console.log(`
 registry        ${regIndex},${regSub}
@@ -213,8 +227,9 @@ const hash = await grpc.sendAccountTransaction(
 console.log(`sent  ${hash.toString()}`);
 console.log(`      https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=${hash.toString()}`);
 const outcome = await grpc.waitForTransactionFinalization(hash);
+const bigints = (_k, v) => (typeof v === "bigint" ? String(v) : v);
 const ok = outcome.summary?.transactionType !== "failed" && outcome.summary?.rejectReason === undefined;
-console.log(`      ${ok ? "finalized" : `REJECTED: ${JSON.stringify(outcome.summary?.rejectReason ?? outcome.summary)}`}`);
+console.log(`      ${ok ? "finalized" : `REJECTED: ${JSON.stringify(outcome.summary?.rejectReason ?? outcome.summary, bigints)}`}`);
 const after = some(await view("getAgentWallet", tokenIdHex));
 console.log(`\nagentWallet is now ${after ?? "(none)"}\n`);
 if (!ok) process.exit(1);

@@ -1168,3 +1168,55 @@ The schema did not have to be guessed either: it is embedded in the deployed
 module, so `getEmbeddedSchema(sourceModule)` reads the real parameter layout off
 the chain. `scripts/set-agent-wallet.mjs` does that rather than carrying a copy
 that can go stale against a redeploy.
+
+## 33. The tenth rule refused a real payment, and it was right to
+
+8 December 2026. The first end-to-end x402 payment through Concordium's hosted
+facilitator got all the way to rule 10.6 and was refused:
+`coin_agent_not_registered`.
+
+Nothing was broken. The nine rules passed. The facilitator had verified the
+payment and was ready to settle it. The shop refused because the CIS-8004
+Agent Registry routes agent 1829's payments to the owner account, while the
+relationship on chain authorises the agent account. Registry and relationship
+disagreed about which wallet may spend, so the shop stopped.
+
+That is `agreesWith` in `packages/registry/src/check.ts` doing the thing it
+was written for. A shop that trusted "is this a registered active agent?"
+would have accepted: the agent is registered and active. The question Coin
+asks is "does the registry still tell the same story the owner signed?", and
+the answer was no.
+
+### Why the registry says the wrong wallet, and why it is still saying it
+
+`setAgentWallet` moves it, and the signed proof is published
+(finding 32). Two sends, both rejected `-7212`, which the spec's error table
+names `InvalidAgentWalletProof`: the signature is malformed, does not verify
+against the new wallet's account credentials, or the deadline is outside the
+accepted window.
+
+The 162 bytes are right -- the layout was read off the spec and the length
+assertion passes. What is not settled is what the bytes are signed *over*.
+Signing the message directly: rejected. Signing
+`SHA256(account_address || eight zero bytes || message)`, which is how
+`check_account_signature` works and therefore how CIS-3 `permit` signs:
+rejected. There is a third possibility -- that the contract wants the full
+`AccountSignatures` map rather than the bare 64 bytes the module's own schema
+describes as a byte list -- and it was not worth a third send on the day
+before a deadline.
+
+So the live payment path ends in a refusal rather than a settlement. The
+choice was to leave it refusing or to weaken the check until it passed, and
+the second one is the bug this project exists to prevent. Compare finding 31:
+on 8 December the extension was registered but no route declared it, so money
+moved and the cap was not debited, and every test passed. A green demo is not
+evidence. A refusal that names its reason is.
+
+### What the cap moving is evidenced by instead
+
+Relationship 5 has `settled_count = 2` and `spent = 36` of a 60 CCD cap,
+booked by `record_spend` transactions on testnet, and a rejected transaction
+for 61 CCD against the same cap: `OverCap`, spent counter unmoved. The
+enforcement is on chain and checkable. What is not yet on chain is one
+transaction that carries an x402 settlement and the `record_spend` together,
+and `docs/09-mainnet.md` says so in those words.
