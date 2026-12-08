@@ -15,7 +15,7 @@ Built for the **Concordium Trusted Agents Hackathon**, December 2026.
 
 | | |
 |---|---|
-| **Live** | **https://coin-concordium.vercel.app** — the shop at `/`, the owner's dashboard at `/owner` |
+| **Live** | **https://coin-concordium.vercel.app** : the shop at `/`, the owner's dashboard at `/owner`, and **the whole demo as buttons at [`/coin/console`](https://coin-concordium.vercel.app/coin/console)** |
 | **Contract** | [`13270,0`](https://testnet.ccdscan.io/contracts?dcount=1&dentity=contract&dcontractAddressIndex=13270&dcontractAddressSubIndex=0) on Concordium testnet |
 | **Agent** | [CIS-8004 token **1829**](https://agent-registry.concordium.com) — `JyP9UavkBYpLv6tjwdVxr` |
 | **Tests** | [![tests](https://github.com/Demiladepy/Coin/actions/workflows/ci.yml/badge.svg)](https://github.com/Demiladepy/Coin/actions/workflows/ci.yml) 653 TypeScript across 16 projects · 29 against the real Wasm module · 0 failures |
@@ -372,9 +372,11 @@ api/                            the deployed shop, as a Vercel function
 scripts/                        deploy, the live demos, and the keyless verification scripts
 
 docs/CLAIMS.md                  every claim, and the artifact that backs it  <- start here
-docs/01-findings.md             30 loopholes, gaps and design questions found while building
+docs/01-findings.md             33 loopholes, gaps and design questions found while building
 docs/09-mainnet.md              the path from testnet to production
-docs/10-demo-script.md          the demo video, beat by beat
+docs/10-demo-script.md          the demo video, beat by beat, driven from /coin/console
+docs/14-architecture.md         how it works, bottom step to top, with what to check at each
+docs/15-deck-script.md          the pitch deck, slide by slide
 docs/11-submission.md           the submission form, written out, and the checklist
 docs/12-status.md               what is finished and what is not, item by item
 docs/LIVE.json                  every transaction hash, written by the scripts that sent them

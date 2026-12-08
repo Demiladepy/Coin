@@ -1,259 +1,229 @@
-# The demo video, beat by beat
+# The demo video
 
-Three minutes. Shot by a human, not generated. Written to be read off a second
-screen while recording.
+Three minutes. One browser window. Nothing typed on camera.
 
-**The one job of this video:** a judge should finish it believing that the thing
-refusing the payment is a contract on Concordium, and not the demo. Everything
-else is secondary to that.
+Everything in this script happens at
+**`https://coin-concordium.vercel.app/coin/console`** (or
+`http://localhost:4021/coin/console` if you are recording against the local
+shop, which is the same page served by the same code). Each beat is one button.
+You press it, it answers, you say one sentence.
 
-Two rules that follow from it:
+The rules this script is written to:
 
-1. **Never cut away from a refusal.** The refusal arriving on screen, in one
-   take, is the whole argument. A cut there reads as a splice.
-2. **Say the number before it appears, not after.** "Twenty-four CCD left" and
-   *then* the screen shows 24 is proof. The other order is narration.
-
----
-
-## Before you press record
-
-Run these and leave them on screen. Takes about two minutes.
-
-```powershell
-node scripts/verify-live.mjs
-```
-
-Confirms the relationship is Active with budget left. If `remaining` is under
-20 CCD, run `node scripts/anchor-consent.mjs` to make a fresh one — it writes a
-new anchor and leaves relationship history behind, which is fine and honest.
-
-Windows and tabs, in this order left to right:
-
-| | |
-|---|---|
-| **1** | Browser, `https://coin-concordium.vercel.app/owner` — the dashboard. Wait for "1 of 6 active" before recording; the first chain read takes a few seconds. |
-| **2** | Browser, `https://coin-concordium.vercel.app/` — the shop's own view, the decision feed |
-| **3** | A terminal, cleared, in the repository |
-| **4** | Browser tab on CCDScan, **not** yet navigated — you will paste a hash into it live |
-
-Font size up. Dark terminal. Nothing in the tab bar that names another project.
+- **Show the problem before the product.** Nobody cares what you built until
+  they feel what is broken.
+- **One idea per beat.** If a sentence needs an "and", it is two beats.
+- **Never narrate the UI.** Do not say "now I'm clicking". Say what it means.
+- **Let the screen make the claim.** The strongest moments here are the ones
+  where you stop talking and the page prints a refusal.
+- **No setup monologue.** The architecture is in
+  [`docs/14-architecture.md`](14-architecture.md) and in the deck. The video
+  shows it working.
+- **End on the sentence you want repeated**, not on a thank-you.
 
 ---
 
-## 0:00 – 0:20 · The problem, over the dashboard
+## Before you hit record
 
-> *On screen: the owner dashboard.*
-
-"This is an AI agent's spending authority. Sixty CCD a month at one wine shop,
-wine and groceries only, six days left on the lease."
-
-"The agent did not set this. The agent cannot read it, cannot change it, and
-cannot extend it. It is a contract on Concordium — thirteen-two-seven-zero —
-and the only account that can touch it is mine."
-
-> *Click "read the contract yourself". Let CCDScan load. Two seconds. Come back.*
-
-"That matters because every other answer to 'what stops the agent' puts the
-limit inside the agent. Which is the part that gets compromised."
+- Browser at 1280 wide, zoom 100%, one tab, no bookmarks bar.
+- Open the console page and press **Clear**, so every beat starts empty.
+- Have a second tab on CCDScan, contract 13270,0, already loaded.
+- Check the clock: the lease on relationship 5 expires 14 December 2026. If you
+  are recording after that, extend it first with the renewer.
 
 ---
 
-## 0:20 – 0:45 · The tenth rule
+## 0:00 to 0:20  The problem
 
-> *On screen: the shop's own view, window 2.*
+**On screen:** the console page, untouched. Do not scroll.
 
-"x402 already solved paying. Concordium's facilitator checks nine rules, and all
-nine are about the transaction — amount, asset, signature, expiry."
-
-"None of them asks whether this agent should be spending at all."
-
-"Coin is the tenth rule. It runs on the shop's server, twice: before the payment
-is verified, and again before it settles. Twice, because a revoke landing in
-between has to make the settlement fail."
-
----
-
-## 0:45 – 1:20 · It is reading the chain, not a fixture
-
-> *Terminal, window 3.*
-
-```powershell
-curl https://coin-concordium.vercel.app/coin/live
-```
-
-"That is the deployed shop. It just read the contract — relationship five,
-Active, cap sixty, thirty-six spent, twenty-four left."
-
-> *Point at the dashboard, window 1. It says 24.000000 of 60.000000 CCD.*
-
-"Same numbers. Two different programs, written separately, reading one row of
-one contract. If either were making it up, they would disagree here."
-
-"And the shop holds no key. Every call it makes is a read — no account, no
-funds. What I am running is what a shop would run, not a privileged version of
-it."
+> "This is a wine shop that takes payments from AI agents over x402.
+>
+> When an agent pays, the x402 facilitator checks nine rules. The amount. The
+> asset. The signature. The expiry. The destination. All nine are about the
+> transaction.
+>
+> Not one of them asks whether the agent was allowed to be spending here at
+> all. Today that question is answered inside the agent: a cap in its config,
+> a key with a small balance. The component most likely to be compromised is
+> the one holding its own leash."
 
 ---
 
-## 1:20 – 2:00 · Allowed, and refused, with the same token
+## 0:20 to 0:40  Where the leash actually is
 
-> *Terminal.*
+**Press beat 1.** `GET /coin/live`.
 
-```powershell
-$t = (curl -s https://coin-concordium.vercel.app/coin/action-token | ConvertFrom-Json).token
-```
+Let the JSON land. Point at three numbers.
 
-"A short-lived token, the way the shop would hand one to the agent after a
-payment."
+> "Sixty CCD a month. Thirty-six spent. Twenty-four left. A lease that expires
+> on the fourteenth.
+>
+> That is not this server's opinion. It was read from a contract on Concordium
+> on this request. The shop holds no key and cannot change any of it."
 
-```powershell
-curl -H "authorization: Bearer $t" https://coin-concordium.vercel.app/orders
-```
-
-"Viewing the orders — allowed. And it tells me what is left, read from chain,
-on that request."
-
-```powershell
-curl -X POST -H "authorization: Bearer $t" https://coin-concordium.vercel.app/orders/ord_1/address
-```
-
-> *Do not cut. Let the 403 land.*
-
-"Changing the delivery address — refused. Same token. Same second."
-
-"That is how a compromised agent steals: it does not spend more than the cap, it
-just sends the goods somewhere else. The owner forbade that action when they
-signed, the forbid is in a policy whose hash is on chain, and the shop asks the
-chain on every request."
+*Optional, two seconds:* flick to the CCDScan tab, flick back. Do not linger.
 
 ---
 
-## 1:50 – 2:00 · A real payment, and the cap moving
+## 0:40 to 1:00  The agent is ordinary
 
-> *Terminal. Have `node scripts/facilitator.mjs` already running in a window
-> you can show for two seconds. Do not run the payment live unless you have
-> rehearsed it — read the hash off a previous run instead.*
+**Press beat 3.** `POST /orders/wine-rioja-2021`.
 
-"This is an x402 payment, start to finish."
-
-```powershell
-node scripts/live-pay.mjs wine-rioja-2021 http://localhost:4021
-```
-
-"It reads the cap from the contract, takes the 402, signs a sponsored transfer
-— the agent holds no CCD for fees — pays, and reads the cap again. Both numbers
-on screen, before and after. If the money moved and the cap did not, that
-script exits non-zero, because that outcome is worse than a refusal."
+> "An agent orders a bottle. It gets a 402 with the price and the account to
+> pay. Exactly what x402 does for a shop that has never heard of this project.
+>
+> That matters: the agent is unmodified. There is no SDK to adopt and nothing
+> for it to send. Coin lives on the shop's side of the wire."
 
 ---
 
-## 2:00 – 2:35 · The cap is a ceiling, and the chain says so
+## 1:00 to 1:20  The cap says no
 
-> *Terminal. This hash is already on chain — paste it, do not re-run the script
-> on camera.*
+**Press beat 8.** The cellar lot.
 
-"The cap isn't advisory either. Here is a spend the contract refused."
+Stop talking. Let them read `wouldFit: false`.
 
-```powershell
-start "https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=09505fad1c6dc341b63ef9e2cdc90a668d053b401873a941e7eaddb84c32fc6a"
-```
-
-> *CCDScan, window 4. Show the rejected transaction.*
-
-"Sixty-one CCD against a sixty CCD cap. Right facilitator, right policy hash,
-right sequence number — everything about that call was correct except the
-amount. `OverCap`. And the spent counter did not move."
-
-"A cap enforced by whoever benefits from ignoring it is a suggestion. This one
-is not."
+> "Five hundred CCD against twenty-four left. Refused.
+>
+> And the refusal is not a rule this server invented. The contract has already
+> rejected a transaction for exactly this. Correct sender, correct asset,
+> correct signature, one number too big."
 
 ---
 
-## 2:35 – 3:00 · Consent, and the close
+## 1:20 to 1:40  The policy says no, and money was never the question
 
-> *Terminal.*
+**Press beat 9.** The smart decanter.
 
-```powershell
-node scripts/check-live-consent.mjs
-```
-
-> *Let it print ACCEPTED, then the three refusals.*
-
-"And none of this started with the agent. It started with a verified human
-agreeing to those exact words. The consent document is hashed into the
-relationship; the hash points at a verification record anchored on chain by the
-verifier; the record carries predicates and no personal data at all."
-
-"Four links, walked by a stranger with no keys. Then the same check against
-three near misses — a statement edited after signing, a record naming someone
-else, a consent pointing at another anchor — and it refuses all three."
-
-> *Back to the dashboard. Hold on the Stop button.*
-
-"x402 checks nine rules. Coin adds the tenth. The contract, the agent and the
-consent anchor are all live on Concordium testnet, and every hash is in the
-README."
+> "This one is well inside the cap. It is refused because the owner agreed to
+> groceries and wine, and this is electronics.
+>
+> A spending limit would have let this through. The limit is not the
+> interesting part. The *scope* is."
 
 ---
 
-## Pickup shots, if there is time
+## 1:40 to 2:20  The beat that is actually new
 
-Each is 10–15 seconds and can be cut in without breaking the spine above.
+This is the one to slow down for. It is the only thing in the video nobody else
+in the field has.
 
-- **`node scripts/check-coin-agent.mjs`** — Coin's own agent, token 1829, read
-  out of the live CIS-8004 registry: accepted, then refused three ways. Good
-  over the line about the registry.
-- **`node scripts/check-receipt.mjs https://coin-concordium.vercel.app`** — the
-  shop's signed receipt checked with upstream x402 code and no Coin imports,
-  then one digit changed and it stops verifying.
-- **The Stop button**, with a wallet connected. Only shoot this if the wallet is
-  already connected and funded; a wallet dialog mid-take costs more than the
-  shot is worth.
+**Press beat 4**, briefly. One sentence:
 
-## Things not to do
+> "The agent takes a token for the lease the chain granted it."
 
-- **Do not show dev mode.** It exists so a fresh clone runs, and it says so on
-  every page, but on camera "dev" reads as "mock" and no caption fixes that.
-- **Do not demo `POST /orders`.** It answers 503 until a facilitator key is
-  configured. Saying so in the README is honest; showing a 503 in a demo is just
-  a 503.
-- **Do not speed up a terminal.** A chain read takes the time it takes, and a
-  sped-up refusal looks edited.
-- **Do not claim the identity predicates were proved by a zero-knowledge
-  session.** They are asserted by the verifier. If identity comes up, the line
-  is: *the on-chain half is real and you can walk it; the proving session needs
-  Concordium onboarding.* That sentence costs nothing and buys everything.
+**Press beat 5.** `GET /orders`.
 
-## What to say if a judge asks the obvious question
+> "It lists its orders. Allowed, and the answer carries what is left of the
+> allowance."
 
-**"Has an x402 payment actually gone through, or is this all rehearsal?"**
-Yes, on 8 December 2026: 18 CCD on relationship 5, settled on Concordium
-testnet, transaction `a0ab12f1…`. It went through a facilitator we run
-ourselves — upstream's own `x402Facilitator` and `@x402/concordium`'s own
-`exact/facilitator`, not a fork — because x402's documentation says anyone can
-run one. Pointing the shop at a hosted facilitator is one environment variable.
+**Press beat 6.** `POST /orders/ord_1/address`.
 
-That first real payment found three bugs the whole test suite was happy with,
-including the worst one possible here: no route declared the Coin extension, so
-the nine rules ran and the tenth did not. Money moved and the cap was never
-debited. It is written up as finding 31, with the test that now catches it. A
-project about failing closed shipped a path that failed open, and the only
-thing that found it was running it.
+Pause.
 
+> "Same token. Same second. Changing the delivery address: refused.
+>
+> This costs nothing. No spending cap in the world sees it. And this is the
+> realistic attack: a compromised agent does not overspend, because
+> overspending is noisy. It redirects the goods.
+>
+> The relationship says what the agent may *do*, not only what it may spend."
 
-**"Couldn't the shop just ignore Coin?"**
-Yes. Coin governs what a shop *accepts*; it is not a custody product. The shop
-adopts it because it currently has no way to tell an authorised agent from a
-compromised one, and a refusal before settlement is cheaper than a chargeback
-after. The receipt it signs is the other half of that trade.
+---
 
-**"What if the agent holds its own funds?"**
-Then it can send them anywhere, and nothing on any chain stops that. Coin's
-claim is narrower and worth more: the agent cannot spend *against the owner's
-authority* beyond what the owner granted, and cannot extend that authority even
-with its own key stolen.
+## 2:20 to 2:40  What a merchant is left holding
 
-**"Why not just a session token with a limit?"**
-Because the limit would live where the agent lives. Every property here follows
-from the limit being somewhere the compromised component cannot reach.
+**Press beat 10.** `GET /coin/decisions`.
+
+> "Every decision this shop made, allowed and refused, with the rule that
+> produced each one.
+>
+> A refusal nobody can read is indistinguishable from a bug. So the merchant's
+> audit trail is a page, not a log file."
+
+---
+
+## 2:40 to 3:00  The close
+
+**On screen:** scroll back to the top of the console. Nothing else.
+
+> "Everyone building here has put a seatbelt on the payer. Coin puts one on the
+> shop, enforced by a contract rather than by whoever runs the server, and
+> covering what the agent may do, not only what it may spend.
+>
+> x402 checks nine rules. Coin adds the tenth."
+
+Stop recording. Do not add a thank-you slide.
+
+---
+
+## If you have thirty seconds more
+
+Two optional beats, in order of value:
+
+1. **Revoke on camera.** Open `/owner` in the second tab, press Stop, come back
+   and press beat 5 again. It is now refused. The gap between the two is one
+   transaction, and nothing was restarted. This is the single most convincing
+   thing in the build.
+2. **Beat 11**, `/coin/settlement`. "A correct facilitator key for the wrong
+   account would settle every payment and debit nothing. So the shop asks the
+   chain who it will accept, before it takes money."
+
+---
+
+## The honest beat, if a judge asks
+
+Do not put this in the video. Have it ready.
+
+**"Has a real x402 payment moved the cap?"**
+
+> Not in one transaction, no. The cap has been debited twice by `record_spend`
+> on testnet, and a 61 CCD spend was refused on chain with `OverCap`. The live
+> x402 path currently stops at rule 10.6: Concordium's Agent Registry routes
+> our agent's payments to the owner account, our relationship authorises the
+> agent account, and the shop refuses when those two disagree. `setAgentWallet`
+> moves it and our signed proof is being rejected. Finding 33 in the repo says
+> exactly what we tried.
+>
+> We could have made the demo green by relaxing that check. On 8 December we
+> found a bug where the tenth rule was registered but never ran against a real
+> payment: money moved, the cap did not, and all six hundred tests passed. That
+> is the failure this project exists to prevent, so the refusal stays and it is
+> written down.
+
+That answer is worth more than a green checkmark. It is the only one in the
+field that admits a gap and shows the receipts for it.
+
+---
+
+## Judge Q&A, rapid fire
+
+**"Isn't this just a spending limit?"**
+A spending limit lives where the agent can reach it, only sees money, and
+nobody can check it. This is in a contract with no admin key, covers actions
+that cost nothing, and there is a rejected transaction on a public explorer.
+
+**"Why not put the cap in the agent's wallet?"**
+Then the agent is holding its own leash, and a compromised agent widens it.
+Also, a wallet cannot refuse a delivery-address change.
+
+**"Did you fork x402?"**
+No. It is a resource-server extension using upstream's own extension
+mechanism, written up as a spec meant to go upstream. The hooks run around
+whichever facilitator the shop points at: Concordium's hosted one here, and a
+local one in development. There is nothing of x402's to keep in step.
+
+**"What if the registry is down?"**
+Refuse. Every path through the tenth rule fails closed: no relationship, no
+terms, unparseable policy, unreachable registry.
+
+**"What stops the shop lying about the cap?"**
+Nothing the shop does matters: the cap is read from the contract on every
+request, and the owner's page reads the same contract independently. If they
+disagreed, you would see it.
+
+**"What is left to build?"**
+A registry event subscription in the watcher, persistent receipt-key custody,
+and Verifier Service onboarding so the consent anchor is a zero-knowledge
+session rather than a verifier's assertion. All three are in the README.
