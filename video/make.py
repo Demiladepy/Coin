@@ -185,9 +185,14 @@ def sequence(html, work, name, total, out_mp4, *, push=0.016, steps=4, hold_last
         chain.append(f"[{tag}][s{i}]overlay=0:0[b{i}]")
         tag = f"b{i}"
     frames = max(2, int(math.ceil(total * FPS)))
+    # d=1, not d=frames. zoompan emits `d` frames for EVERY input frame, so
+    # d=frames on a looped still renders the zoom of frame one and then the
+    # -t cut throws the rest away: the card comes out frozen on its first
+    # step. With d=1 each input frame makes one output frame and `on` is the
+    # output frame counter the expression needs.
     chain.append(
         f"[{tag}]scale={W * 4}:{H * 4},"
-        f"zoompan=z='1+{push}*on/{frames}':d={frames}:"
+        f"zoompan=z='1+{push}*on/{frames}':d=1:"
         f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={W}x{H}:fps={FPS},"
         f"format=yuv420p[v]")
     cmd += ["-filter_complex", ";".join(chain), "-map", "[v]", "-t", f"{total:.3f}",
@@ -196,7 +201,7 @@ def sequence(html, work, name, total, out_mp4, *, push=0.016, steps=4, hold_last
     return out_mp4
 
 
-def build(recording, voices, out):
+def build(recording, voices, out, reuse=False):
     work = HERE / "build"
     work.mkdir(exist_ok=True)
     plate = work / "plate.png"
@@ -285,7 +290,10 @@ def build(recording, voices, out):
     cmd += ["-filter_complex", ";".join(chain), "-map", "[v]",
             "-t", f"{body_end:.3f}", "-c:v", "libx264", "-preset", "medium",
             "-crf", "19", "-pix_fmt", "yuv420p", "-r", str(FPS), str(main)]
-    run(cmd)
+    if reuse and main.exists():
+        print("reusing", main.name)
+    else:
+        run(cmd)
 
     # --- the two card sequences ------------------------------------------
     # The opening card is cut into, not faded from black: the first frame of a
@@ -315,6 +323,8 @@ if __name__ == "__main__":
     p.add_argument("--recording", required=True)
     p.add_argument("--voice", action="append", required=True,
                    help="repeat in the order the words are spoken")
+    p.add_argument("--reuse", action="store_true",
+                   help="keep video/build/main.mp4 if it is already there")
     p.add_argument("--out", default=str(HERE / "coin-demo.mp4"))
     a = p.parse_args()
-    build(Path(a.recording), [Path(v) for v in a.voice], Path(a.out))
+    build(Path(a.recording), [Path(v) for v in a.voice], Path(a.out), reuse=a.reuse)
