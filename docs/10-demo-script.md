@@ -34,22 +34,59 @@ merchant's key would actually live.
 
 ### Before you hit record
 
+**Order matters, and getting it wrong costs a take.** `anchor-consent.mjs`
+replaces the relationship and rewrites `docs/terms.json`. A shop started
+*before* that still holds the old document, cannot reproduce the policy hash
+the chain now commits to, and refuses every beat with `policy_hash_mismatch` -
+correctly, which is the most confusing way to fail. So: top up first, start the
+shop second. The shop now also re-reads the file and prints a loud `STOP` at
+boot if the two disagree, but do not rely on noticing it.
+
+**1. Check what is left in the cap.**
+
+```powershell
+curl http://localhost:4021/coin/live
+```
+
+`remaining` must be at least **40 CCD**: each press of the pay button spends
+18, and you want room for a rehearsal and a take. If it is lower, or the shop
+is not running, open <https://coin-concordium.vercel.app/coin/live> instead and
+read it from there.
+
+**2. If it is low, top it up, and only then start the shop.**
+
+```powershell
+node scripts/anchor-consent.mjs
+```
+
+It revokes the old relationship, writes a fresh consent anchor, and creates a
+new one with the full 100 CCD cap. Every page follows it automatically.
+
+**3. Start the shop.**
+
 ```powershell
 cd C:\Users\User\Desktop\coin\apps\wine-shop
 node dist/live-main.js
 ```
 
 Wait for the line that says **`Settlement is ON`**. If it says "No key, no
-funded account", the shop cannot pay and beat 4 will fail.
+funded account", the shop cannot pay and the payment beat will fail. If it
+prints `STOP. docs/terms.json does not hash to the policy on chain`, go back to
+step 2 and then restart this process.
+
+**4. Prove it before you record, with the one request that proves the rest.**
+
+```powershell
+curl http://localhost:4021/coin/would-you-allow/wine-rioja-2021?agent=3buWsU2Sg83ouiiod9v6hhbpmnAGwUBZ7EtcMMeCHLNyJKaxwN
+```
+
+`"allowed": true` and `"message": "all ten rules passed"` means the shop and
+the chain agree and every beat will behave. Anything mentioning
+`policy_hash_mismatch` means they do not, and nothing below is worth recording
+until that line reads true.
 
 Then:
 
-- Open `http://localhost:4021/coin/live` in a tab and look at `remaining`.
-  **It must be at least 40 CCD.** Each press of the pay button spends 18, and
-  you want room for a rehearsal and a take. If it is lower, run
-  `node scripts/anchor-consent.mjs` once: it revokes the old relationship,
-  writes a fresh consent anchor and creates a new one with the full 100 CCD
-  cap, and everything on every page follows it automatically.
 - Browser at 1280 wide, zoom 100%, one tab, no bookmarks bar.
 - Open the console page and press **Clear**, so every beat starts empty.
 - Have a second tab on CCDScan, contract 13270,0, already loaded.
@@ -268,3 +305,25 @@ rejected a correct proof for a day with `InvalidAgentWalletProof`, which reads
 like a wrong key and was not: the signature is over the raw bytes, and the
 field wants a 69-byte `AccountSignatures` map rather than the bare 64 the
 schema suggests. Neither is in the spec. Finding 35.
+
+---
+
+## After you record
+
+The cut is one command. It trims the head silence off each voice track, joins
+them, picks one speed for the voice and the picture so they never drift apart,
+seats the capture on a 1920 by 1080 plate with the mark and a progress bar,
+writes the captions, and holds on an end card for whatever the voiceover still
+has to say.
+
+```powershell
+python video/make.py --recording "C:\path\to\recording.mp4" --voice "C:\path\to\part1.mp3" --voice "C:\path\to\part2.mp3" --voice "C:\path\to\part3.mp3" --out video/coin-demo.mp4
+```
+
+Pass `--voice` once per track, in the order the words are spoken. It lands at
+two minutes fifty-seven, which YouTube shows as 2:57 and a judge with a
+three-minute rule reads as inside it.
+
+The captions live in `CAPTIONS` at the top of `video/make.py`, and their times
+are seconds of **your recording**, not of the finished file. Re-timing after a
+new take means reading the new recording's clock, not doing arithmetic.
