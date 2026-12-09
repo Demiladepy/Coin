@@ -216,7 +216,7 @@ def s02_title(p):
     # the room to wait, and these are the four a judge would check first.
     marks = [
         ("13270,0", "contract, live on testnet"),
-        ("662", "tests"),
+        ("664", "tests"),
         ("0", "admin keys, forks, or money held"),
         ("10", "rules, nine of them not ours"),
     ]
@@ -677,6 +677,56 @@ def s10_competition(p):
     return s
 
 
+def s11c_first_ten(p):
+    """
+    How the first ten shops arrive, as three numbers rather than a paragraph.
+
+    "Who would adopt this" is the fair question a hackathon deck usually
+    dodges, and the honest answer here is unusually short: one shop gets value
+    on the day it installs, from its own relationships, with no other shop
+    participating. There is no network to bootstrap, so the slide can be big
+    type instead of a go-to-market diagram.
+    """
+    s = slide(p)
+    label(s, "How the first ten arrive")
+    text(
+        s,
+        "No network to bootstrap.\nOne shop. One middleware. Value that day.",
+        x=M,
+        y=Inches(1.05),
+        w=Inches(8.6),
+        size=27,
+        color=WHITE,
+        bold=True,
+        font=HEAD,
+        line=1.12,
+    )
+    cols = [
+        ("1", "API sellers already on x402", "They can see, in their own logs, requests they were paid for and would not have served. A small list, and a public one."),
+        ("2", "Agent platforms", "Whose users keep asking what stops it, and whose honest answer today is a number in a config file."),
+        ("3", "Procurement teams", "Where the cap is a control an auditor has to accept, and “it is in the agent's prompt” is not an answer."),
+    ]
+    y = Inches(2.35)
+    for i, (n, who, why) in enumerate(cols):
+        bx = M + Inches(3.05) * i
+        card(s, x=bx, y=y, w=Inches(2.8), h=Inches(1.95))
+        text(s, n, x=bx + Inches(0.22), y=y + Inches(0.18), w=Inches(1.0), size=22, color=TEAL, bold=True, font=HEAD)
+        text(s, who, x=bx + Inches(0.22), y=y + Inches(0.62), w=Inches(2.4), size=11.5, color=WHITE, bold=True, font=HEAD)
+        text(s, why, x=bx + Inches(0.22), y=y + Inches(0.98), w=Inches(2.4), size=8.5, color=MUTED, font=BODY, line=1.3)
+    text(
+        s,
+        "The agents need no change at all. That is why the integration is a dependency rather than a fork, and why the first ten is ten messages rather than a market.",
+        x=M,
+        y=Inches(4.55),
+        w=Inches(8.9),
+        size=9,
+        color=FAINT,
+        font=BODY,
+        line=1.35,
+    )
+    return s
+
+
 def s11_users(p):
     s = slide(p)
     label(s, "Who uses it, and how")
@@ -723,7 +773,7 @@ def s12_roadmap(p):
     label(s, "Roadmap  ·  testnet to mainnet")
     stages = [
         ("TODAY  ·  TESTNET", TEAL,
-         "Contract 13270,0 live. Real consent anchor, real spends booked, an over-cap spend refused on chain, a lease renewed by a renewal key. 662 tests."),
+         "Contract 13270,0 live. Real consent anchor, real spends booked, an over-cap spend refused on chain, a lease renewed by a renewal key. 664 tests."),
         ("NEXT  ·  THE THREE GAPS", WHITE,
          "One transaction carrying an x402 settlement and a cap debit together. The watcher's registry event subscription. Verifier Service onboarding for a zero-knowledge consent session."),
         ("MAINNET", WHITE,
@@ -759,7 +809,7 @@ def main() -> None:
     for build in (
         s01_cover, s02_title, s03_why_now, s04_team, s05_problem, s06_solution,
         s06b_works, s07_proof, s08_architecture, s09_why, s10_competition,
-        s11_users, s11b_owner, s12_roadmap,
+        s11_users, s11c_first_ten, s11b_owner, s12_roadmap,
     ):
         build(p)
     p.save(OUT)

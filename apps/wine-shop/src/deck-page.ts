@@ -35,6 +35,7 @@ const SLIDES: readonly (readonly [string, string])[] = [
   ["Why Concordium", "Five integrations, and the three things deliberately not claimed."],
   ["Competition", "Four built the payer's seatbelt. Coin built the shop's."],
   ["Who uses it", "Owners, shops, and agent builders, who do nothing."],
+  ["How the first ten arrive", "No network to bootstrap. One shop, one middleware, value that day."],
   ["The owner's side", "Every agent on one page, and a Stop button that is a transaction."],
   ["Roadmap", "Testnet to mainnet, and the ask."],
 ];
@@ -46,7 +47,7 @@ export function renderDeckPage(): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Coin: the deck</title>
-<meta name="description" content="Fourteen slides on standing, scoped, revocable authority for AI agents on Concordium. View in the browser or download the .pptx.">
+<meta name="description" content="Fifteen slides on standing, scoped, revocable authority for AI agents on Concordium. View in the browser or download the .pptx.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Inter:wght@400;500&display=swap" rel="stylesheet">
@@ -78,7 +79,7 @@ export function renderDeckPage(): string {
 
 <main class="wrap deck">
   <p class="eyebrow">The deck</p>
-  <h1>Fourteen slides.</h1>
+  <h1>Fifteen slides.</h1>
   <p class="lede">
     Standing, scoped, revocable authority for AI agents, enforced by a contract
     on Concordium. Built for the Concordium Trusted Agents Hackathon.

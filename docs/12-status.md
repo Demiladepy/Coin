@@ -7,7 +7,7 @@ The rule for this file: something is in **Done** only if a stranger can check it
 without me present, and I have watched it pass. Everything else is in **Not
 done** or **Partly done**, however close it feels. "Nearly" is not a state.
 
-Counts: 662 TypeScript tests across 16 projects and 29 contract tests, green on
+Counts: 664 TypeScript tests across 16 projects and 29 contract tests, green on
 [CI](https://github.com/Demiladepy/Coin/actions/workflows/ci.yml), which is how
 you check that line without taking my word for it.
 
@@ -20,7 +20,7 @@ you check that line without taking my word for it.
 | 1 | The relationship contract exists and is deployed | [`13270,0`](https://testnet.ccdscan.io/contracts?dcount=1&dentity=contract&dcontractAddressIndex=13270&dcontractAddressSubIndex=0) on Concordium testnet, 12 entrypoints, embedded schema |
 | 2 | The agent cannot call any entrypoint | `cargo test --test tests` → `agent_key_is_rejected_on_every_entrypoint` |
 | 3 | 29 contract properties, one test each | The CI job named "29 contract tests" |
-| 4 | 662 TypeScript tests, 16 projects, 0 failures | The CI job named "662 TypeScript tests", counts in its log |
+| 4 | 664 TypeScript tests, 16 projects, 0 failures | The CI job named "664 TypeScript tests", counts in its log |
 | 5 | The whole workspace typechecks under `strict` + `exactOptionalPropertyTypes` | Same CI run, `pnpm -r typecheck` step |
 | 6 | A consent anchor written on chain by a verifier | [`46b90fec…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=46b90fec2a07469d14df2edadeb45df559f92511eac8f9e53b8c05a5b6456732) — `REGISTER_DATA`, 77 bytes of CBOR |
 | 7 | A relationship created and accepted on chain, by two parties | Relationship 8: create [`e3c1bea2…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=e3c1bea2513129dd4e10d63dd7003a0b3a94c097b99e8373e7d74839adef3521), accept [`2631d1b7…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=2631d1b741a8d5bf21d20118d6a27e1e483b231154ef0fe63a5839d91be760f1) |

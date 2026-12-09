@@ -329,7 +329,7 @@ export function renderLandingPage(m: LandingModel): string {
 </section>
 
 <section class="wrap numbers">
-  <div class="num"><span class="num__n">662</span><span class="num__k">tests</span></div>
+  <div class="num"><span class="num__n">664</span><span class="num__k">tests</span></div>
   <div class="num"><span class="num__n">12</span><span class="num__k">contract entrypoints</span></div>
   <div class="num"><span class="num__n">0</span><span class="num__k">admin keys</span></div>
   <div class="num"><span class="num__n">0</span><span class="num__k">forks of x402</span></div>
