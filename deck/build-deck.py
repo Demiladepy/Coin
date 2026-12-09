@@ -273,6 +273,64 @@ def s03_why_now(p):
     return s
 
 
+def s03b_their_words(p):
+    """
+    The case for this build, made by the people who built the rails.
+
+    A founder saying the timing is right is worth nothing. A protocol's own
+    update drawing exactly the line this project fills is worth a great deal,
+    so this slide is almost entirely other people's words and numbers, each
+    with somewhere to go and check.
+    """
+    s = slide(p)
+    label(s, "Why now  ·  not us saying it")
+    text(
+        s,
+        "Concordium has already named the gap.\nThey called it two questions. We built the third.",
+        x=M,
+        y=Inches(1.05),
+        w=Inches(8.9),
+        size=22,
+        color=WHITE,
+        bold=True,
+        font=HEAD,
+        line=1.14,
+    )
+    y = Inches(2.1)
+    card(s, x=M, y=y, w=Inches(8.9), h=Inches(1.22))
+    text(s, "THEIR LINE", x=M + Inches(0.26), y=y + Inches(0.18), w=Inches(2.0),
+         size=9, color=TEAL, bold=True, font=HEAD)
+    text(
+        s,
+        "A spending limit says what an agent may spend. The badge says who stands behind it.\n"
+        "Neither asks what it may do, at which shop, or who can stop it mid-flight. That is the tenth rule.",
+        x=M + Inches(1.9),
+        y=y + Inches(0.17),
+        w=Inches(6.8),
+        size=10.5,
+        color=WHITE,
+        font=BODY,
+        line=1.34,
+    )
+    text(s, "Concordium, Agent Registry update, 20 October 2026", x=M + Inches(1.9),
+         y=y + Inches(0.86), w=Inches(6.8), size=8, color=FAINT, font=BODY)
+
+    y = Inches(3.52)
+    nums = [
+        ("3,828", "agents registered on\nmainnet, up from 1,131\nin July 2026"),
+        ("614,472", "agent transactions on\nConcordium in the same\nthree months"),
+        ("8.13M", "x402 payments in\nNovember 2026, and 98%\nof them under ten cents"),
+        ("27 Jan", "their own target for the\nlock that holds an agent's\nfunds. We are the leash"),
+    ]
+    for i, (n, label_words) in enumerate(nums):
+        bx = M + Inches(2.26) * i
+        text(s, n, x=bx, y=y, w=Inches(2.1), size=27, color=TEAL, bold=True, font=HEAD)
+        text(s, label_words, x=bx, y=y + Inches(0.46), w=Inches(2.05), size=8.5,
+             color=MUTED, font=BODY, line=1.28)
+    footer(s, "Sources: concordium.com/article/agent-registry-update-october-2026  ·  paymentscan.xyz/agentic/x402")
+    return s
+
+
 def s04_team(p):
     s = slide(p)
     label(s, "Who built it")
@@ -807,7 +865,7 @@ def s12_roadmap(p):
 def main() -> None:
     p = deck()
     for build in (
-        s01_cover, s02_title, s03_why_now, s04_team, s05_problem, s06_solution,
+        s01_cover, s02_title, s03_why_now, s03b_their_words, s04_team, s05_problem, s06_solution,
         s06b_works, s07_proof, s08_architecture, s09_why, s10_competition,
         s11_users, s11c_first_ten, s11b_owner, s12_roadmap,
     ):

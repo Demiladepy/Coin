@@ -225,7 +225,7 @@ and the roadmap as a page:
 https://coin-concordium.vercel.app/deck
 ```
 
-That page offers the deck two ways, because a judge on a phone will not
+Sixteen slides. That page offers the deck two ways, because a judge on a phone will not
 download a PowerPoint and a judge who wants to keep it will not want a viewer.
 The file itself, if the form wants a direct link:
 
@@ -245,6 +245,30 @@ them to land on the thing that moves:
 ```
 https://coin-concordium.vercel.app/coin/console
 ```
+
+## 11b. If the form asks why now, or for traction
+
+Nothing here is ours, which is the point. Each line is published outside this
+project and links to its source.
+
+- Concordium's own October update draws the line in two: a spending limit says
+  what an agent may spend, the Verified badge says who stands behind it.
+  Neither asks what the agent may do, at which shop, or who can stop it
+  mid-flight. <https://www.concordium.com/article/agent-registry-update-october-2026>
+- The same update names agent-assisted Verify & Pay, an agent proving it is
+  authorised and settling in one step, as work still to come, alongside
+  Protocol-Level Locks targeted for 27 January 2027. Coin is the first of
+  those, built today as an extension rather than a protocol change.
+  <https://www.concordium.com/roadmap>
+- 3,828 agents registered on mainnet as of 20 October 2026, up from 1,131 in
+  July, against 614,472 agent transactions, with six platforms reading the
+  registry before they trust an agent.
+- 8.13M x402 payments settled through verified facilitators in November 2026,
+  up 94 per cent on October, and 98 per cent of them under ten cents.
+  <https://paymentscan.xyz/agentic/x402>
+- `@x402/concordium` merged into the official x402 repository on 26 June 2026.
+  Coin is built against that package rather than around it.
+  <https://github.com/x402-foundation/x402/pull/2390>
 
 ## 12. Team and contact
 
