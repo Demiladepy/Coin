@@ -46,6 +46,21 @@ function loadEnvFile(): void {
 
 loadEnvFile();
 
+/** Every hash docs/LIVE.json records, for the landing page's proof links. */
+function txTable(): Record<string, string> {
+  const path = resolve(REPO, "docs/LIVE.json");
+  if (!existsSync(path)) return {};
+  const live = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(live)) {
+    // A transaction hash is 64 hex characters. Filtering on the shape rather
+    // than on a list of names means a hash a future script writes is linked
+    // without this file having to learn its name.
+    if (typeof v === "string" && /^[0-9a-f]{64}$/.test(v)) out[k] = v;
+  }
+  return out;
+}
+
 /** The relationship id docs/LIVE.json records, for the console's ribbon. */
 function relationshipId(): string | undefined {
   const path = resolve(REPO, "docs/LIVE.json");
@@ -78,6 +93,7 @@ const app = createLiveApp({
   terms,
   secret,
   ...(relationshipId() === undefined ? {} : { relationshipId: relationshipId() as string }),
+  tx: txTable(),
   ...(process.env["CONCORDIUM_GRPC"] === undefined ? {} : { grpc: process.env["CONCORDIUM_GRPC"] }),
   ...(process.env["COIN_NETWORK"] === undefined ? {} : { network: process.env["COIN_NETWORK"] }),
 });

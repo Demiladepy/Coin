@@ -8,6 +8,7 @@ import { PinnedKeyDirectory, assess } from "@coin/reputation";
 import { DecisionLog, coinGuard, type MinimalRequest, type MinimalResponse } from "@coin/shop";
 import { CATALOGUE, type ShopIdentity, buildPaymentOption, findItem, priceOf } from "./catalogue.js";
 import { renderConsolePage } from "./console.js";
+import { renderLandingPage } from "./landing.js";
 import { decisionsPayload, renderShopPage } from "./page.js";
 import type { ProofSnapshot } from "./page.js";
 import { planSettlement } from "./settlement.js";
@@ -49,6 +50,16 @@ export interface WineShopConfig {
   readonly demoAgent?: string;
   /** True when this shop also serves `/coin/settlement`, which only the live one does. */
   readonly settlementRoute?: boolean;
+  /** The owner account, for the landing page. */
+  readonly owner?: string;
+  /**
+   * Transaction hashes from `docs/LIVE.json`.
+   *
+   * The landing page links one explorer transaction per claim. Passed in
+   * rather than imported so a shop with no history renders a page with no
+   * broken links rather than a page full of them.
+   */
+  readonly tx?: Readonly<Record<string, string>>;
   /** The shop's book of signed offers and receipts, when it signs them. */
   readonly receipts?: ReceiptBook;
   /** True when the receipt key was generated at boot and dies with it. */
@@ -172,7 +183,29 @@ export function createApp(config: WineShopConfig): Express {
    * agent does. What a merchant wants to see is which agents were allowed and
    * which were refused, which is also the thing the demo needs to be visible.
    */
-  app.get("/", async (_req, res) => {
+  /**
+   * The front door.
+   *
+   * It used to be the merchant's dashboard, which is correct and tells a
+   * first-time reader nothing: not what this is, not what it is called, not
+   * why they should keep reading. The dashboard is one of three surfaces, so
+   * it moved to `/shop` and this is what a stranger meets.
+   */
+  app.get("/", (_req, res) => {
+    res.type("html").send(
+      renderLandingPage({
+        shop: config.shop,
+        contractAddress: config.contractAddress ?? null,
+        relationshipId: config.relationshipId ?? null,
+        agent: config.demoAgent ?? null,
+        owner: config.owner ?? null,
+        tx: config.tx ?? {},
+        live: config.paymentMiddleware !== undefined,
+      }),
+    );
+  });
+
+  app.get("/shop", async (_req, res) => {
     res.type("html").send(
       renderShopPage({
         ...(await readProof()),

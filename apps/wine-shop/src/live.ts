@@ -47,6 +47,8 @@ export interface LiveConfig {
    * `(agent, shop)` on every request and never needs to be told which one.
    */
   readonly relationshipId?: string;
+  /** Transaction hashes from docs/LIVE.json, for the landing page's proof links. */
+  readonly tx?: Readonly<Record<string, string>>;
   /** `"<host>:<port>"`. Defaults to Concordium's public testnet node. */
   readonly grpc?: string;
   readonly network?: string;
@@ -454,6 +456,8 @@ export function createLiveApp(
     // Naming the relationship's agent here is what lets every beat be a button
     // rather than a URL the viewer has to assemble.
     demoAgent: config.terms.agent,
+    owner: config.terms.owner,
+    ...(config.tx === undefined ? {} : { tx: config.tx }),
     ...(config.relationshipId === undefined ? {} : { relationshipId: config.relationshipId }),
     settlementRoute: true,
     proof: proofReader(world, config),

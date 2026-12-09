@@ -667,3 +667,44 @@ describe("the demo console", () => {
     expect(res.status).toBe(404);
   });
 });
+
+/**
+ * The landing page.
+ *
+ * `/` used to be the merchant's dashboard, which answered none of a stranger's
+ * questions. These assert the three things that must be true of a front door:
+ * it names the project, it routes to all three surfaces, and it does not link
+ * to an explorer transaction it does not have.
+ */
+describe("the landing page", () => {
+  it("names the project rather than the demo shop", async () => {
+    const res = await request(app()).get("/");
+    expect(res.status).toBe(200);
+    expect(res.text).toContain("Coin");
+    expect(res.text).toContain("Let the agent spend.");
+  });
+
+  it("routes to all three surfaces", async () => {
+    const res = await request(app()).get("/");
+    for (const href of ['href="/coin/console"', 'href="/shop"', 'href="/owner"']) {
+      expect(res.text).toContain(href);
+    }
+  });
+
+  it("links no explorer transaction when it has no hashes", async () => {
+    const res = await request(app()).get("/");
+    expect(res.text).not.toContain("ccdscan.io/transactions");
+  });
+
+  it("links one explorer transaction per hash it is given", async () => {
+    const hash = "a".repeat(64);
+    const res = await request(app({ tx: { overCapRefusal: hash } })).get("/");
+    expect(res.text).toContain(`dhash=${hash}`);
+  });
+
+  it("still serves the merchant dashboard, at /shop", async () => {
+    const res = await request(app({ contractAddress: "13270,0" })).get("/shop");
+    expect(res.status).toBe(200);
+    expect(res.text).toContain("This shop checks the tenth rule.");
+  });
+});

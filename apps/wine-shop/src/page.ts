@@ -82,7 +82,8 @@ export function renderShopPage(model: ShopPageModel): string {
 <body>
 <header class="bar">
   <div class="bar__in">
-    <span class="brand"><span class="brand__mark"></span>${esc(shop.domain)}</span>
+    <a class="brand" href="/"><span class="brand__mark"></span>Coin</a>
+    <span class="bar__where">the shop's door &middot; ${esc(shop.domain)}</span>
     <span class="bar__right">
       <span class="chip chip--${model.live ? "live" : "idle"}">
         <span class="dot dot--${model.live ? "live" : "idle"}"></span>
@@ -586,7 +587,15 @@ const SCRIPT = `
   var PHASE={verify:'before verifying',settle:'before the money moved',record:'booking the spend',action:'action, no payment'};
   function el(tag,cls,text){var n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n;}
   function shorten(a){return !a?'unknown agent':(a.length<=14?a:a.slice(0,6)+'\\u2026'+a.slice(-4));}
+  /* Redrawing every 1500ms rebuilt the whole feed and both counters whether
+     or not anything had changed, which reads as a blink and makes a static
+     page look broken. The payload is compared first, so the DOM is touched
+     only when the shop actually decided something. */
+  var lastDrawn=null;
   function draw(data){
+    var key=JSON.stringify(data.counts)+'|'+data.decisions.length+'|'+(data.decisions[0]?data.decisions[0].at:'');
+    if(key===lastDrawn)return;
+    lastDrawn=key;
     if(nOk)nOk.textContent=String(data.counts.allowed);
     if(nNo)nNo.textContent=String(data.counts.refused);
     feed.textContent='';

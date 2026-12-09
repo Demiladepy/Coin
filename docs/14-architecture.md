@@ -272,7 +272,7 @@ button, showing the path before the call and the unedited body after it.
 | `apps/owner-app` | the owner's side, including Stop |
 | `specs/extensions/coin-authority.md` | the extension written as a spec, meant to go upstream |
 
-653 tests. The ones that matter are the ones that assert a refusal.
+658 tests. The ones that matter are the ones that assert a refusal.
 
 ---
 

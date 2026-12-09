@@ -43,6 +43,13 @@ const app =
         // explorer, and can ask /coin/would-you-allow about the right agent
         // without the viewer assembling a query string.
         relationshipId: String(live.relationshipId),
+        // Every 64-hex value in LIVE.json, so the landing page can link one
+        // explorer transaction per claim it makes.
+        tx: Object.fromEntries(
+          Object.entries(live).filter(
+            ([, v]) => typeof v === "string" && /^[0-9a-f]{64}$/.test(v),
+          ),
+        ),
       });
 
 export default app;
