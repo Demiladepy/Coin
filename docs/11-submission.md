@@ -74,12 +74,23 @@ against what it ought to be.
 > signing, a record naming someone else, and a consent pointing at another
 > anchor.
 >
-> Everything is live on Concordium testnet: contract `13270,0`, relationship 8,
-> a real consent anchor, real payments, and a `record_spend` the contract
-> **refused** with `OverCap` where everything about the call was correct except
-> the amount. The deployed shop reads that contract on every request and holds no
-> key. Every claim in the README has a transaction hash or a command beside it,
-> and the three things that are not finished are listed in the README rather than
+> The loop is closed and on chain. An unmodified x402 client pays the shop,
+> Concordium's hosted facilitator settles the transfer, and the spend is booked
+> against the cap in the same request: `remaining` moves from 100 CCD to 82 and
+> `settled_count` from 0 to 1, read back from the contract. The opposite case is
+> on chain too, a `record_spend` the contract **refused** with `OverCap` where
+> everything about the call was correct except the amount.
+>
+> **To run the demo yourself.** Open
+> `https://coin-concordium.vercel.app` and press the buttons on
+> `/coin/console`: each one is a single HTTP request with the unedited response
+> underneath, and the numbers come from contract `13270,0` on that request. That
+> deployment deliberately holds no key, which is why its numbers are worth
+> reading and why ordering from it answers 503. To watch money actually move,
+> clone the repository, put the five testnet keys in `.env` and run
+> `node dist/live-main.js`, then press **Pay for real, and watch the cap move**.
+> `docs/CLAIMS.md` lists every public claim with the hash or command that backs
+> it, and the three things that are not finished are in the README rather than
 > buried.
 
 ## Which Concordium components does your product use?
@@ -190,12 +201,15 @@ Full version: [`docs/09-mainnet.md`](09-mainnet.md). The paste-sized version:
 | The owner's dashboard | https://coin-concordium.vercel.app/owner |
 | The relationship, as JSON | https://coin-concordium.vercel.app/coin/live |
 | Repository | https://github.com/Demiladepy/Coin |
-| Contract | https://testnet.ccdscan.io/contracts?dcount=1&dentity=contract&dcontractAddressIndex=13270&dcontractAddressSubIndex=0 |
+| **Testnet link** (the form's own field) | https://testnet.ccdscan.io/contracts?dcount=1&dentity=contract&dcontractAddressIndex=13270&dcontractAddressSubIndex=0 |
+| The x402 payment that moved the cap | https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=29819718371b8d27c60e9c5d65cb1130d2f6b43dc0c2915f69dd40a32a499f8e |
+| The agent's wallet proof | https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=b36a8156047ac483830bd37897befa277cd5fba426be4f9f98f39498b483f87c |
 | The refused spend | https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=990fe1624b124a97b0085d7d79d411919f68f60cf83580a83622aaf846081051 |
 | The consent anchor | https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=46b90fec2a07469d14df2edadeb45df559f92511eac8f9e53b8c05a5b6456732 |
 | Claims ledger | https://github.com/Demiladepy/Coin/blob/main/docs/CLAIMS.md |
 | Path to mainnet | https://github.com/Demiladepy/Coin/blob/main/docs/09-mainnet.md |
 | How it works, end to end | https://github.com/Demiladepy/Coin/blob/main/docs/14-architecture.md |
+| **Project image** (the form's own field) | `deck/cover.png` in the repository, 1200 by 630 |
 | Demo video | *fill in* |
 
 ## Questions worth asking Concordium before submitting
