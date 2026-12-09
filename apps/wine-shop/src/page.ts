@@ -405,6 +405,11 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);
 .bar__in{max-width:68rem;margin:0 auto;padding:0.875rem 1.5rem;display:flex;align-items:center;justify-content:space-between;gap:1rem}
 .brand{display:inline-flex;align-items:center;gap:0.5rem;font-weight:650;letter-spacing:-0.015em}
 .brand__mark{inline-size:0.875rem;block-size:0.875rem;border-radius:999px;border:2.5px solid var(--ink)}
+/* The bar names the project first and the demo shop second. Judges arriving
+   on a page headed vinoteca.example had no way to tell what they were looking
+   at; the shop is a fixture, and the fixture was wearing the brand. */
+.brand{text-decoration:none;color:inherit}
+.bar__where{color:var(--muted);font-size:0.8125rem}
 .chip{display:inline-flex;align-items:center;gap:0.4375rem;padding:0.25rem 0.625rem;border-radius:999px;font-size:0.8125rem;font-weight:550;white-space:nowrap}
 .chip--live{background:var(--live-soft);color:#0f7a37}
 .chip--idle{background:var(--surface);color:var(--muted)}

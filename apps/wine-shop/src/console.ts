@@ -176,13 +176,14 @@ export function renderConsolePage(model: ConsoleModel): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(shop.domain)}: the demo, as buttons</title>
+<title>Coin: the demo, as buttons</title>
 <style>${CSS}${EXTRA}</style>
 </head>
 <body>
 <header class="bar">
   <div class="bar__in">
-    <span class="brand"><span class="brand__mark"></span>${esc(shop.domain)}</span>
+    <a class="brand" href="/"><span class="brand__mark"></span>Coin</a>
+    <span class="bar__where">the demo, as buttons &middot; ${esc(shop.domain)}</span>
     <span class="bar__right">
       <span class="chip chip--${model.live ? "live" : "idle"}">
         <span class="dot dot--${model.live ? "live" : "idle"}"></span>

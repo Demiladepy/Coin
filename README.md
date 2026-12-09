@@ -15,12 +15,13 @@ Built for the **Concordium Trusted Agents Hackathon**, December 2026.
 
 | | |
 |---|---|
-| **Live** | **https://coin-concordium.vercel.app** : the shop at `/`, the owner's dashboard at `/owner`, and **the whole demo as buttons at [`/coin/console`](https://coin-concordium.vercel.app/coin/console)** |
+| **Live** | **https://coin-concordium.vercel.app** : the front door at `/`, the shop at [`/shop`](https://coin-concordium.vercel.app/shop), the owner's dashboard at [`/owner`](https://coin-concordium.vercel.app/owner), the relationship as JSON at [`/coin/live`](https://coin-concordium.vercel.app/coin/live) |
+| **Demo** | **[The whole demo, as eleven buttons](https://coin-concordium.vercel.app/coin/console)** . One HTTP request per button, from your own browser, with the unedited response underneath |
 | **Contract** | [`13270,0`](https://testnet.ccdscan.io/contracts?dcount=1&dentity=contract&dcontractAddressIndex=13270&dcontractAddressSubIndex=0) on Concordium testnet |
 | **Agent** | [CIS-8004 token **1829**](https://agent-registry.concordium.com) — `JyP9UavkBYpLv6tjwdVxr` |
 | **Tests** | [![tests](https://github.com/Demiladepy/Coin/actions/workflows/ci.yml/badge.svg)](https://github.com/Demiladepy/Coin/actions/workflows/ci.yml) 658 TypeScript across 16 projects · 29 against the real Wasm module · 0 failures |
 | **Demo video** | _link here_ |
-| **Deck** | _link here_ |
+| **Deck** | [`deck/Coin-deck.pptx`](deck/Coin-deck.pptx), rebuilt from [`deck/build-deck.py`](deck/build-deck.py) so its numbers cannot drift from the repository's |
 
 ---
 
