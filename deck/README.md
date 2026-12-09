@@ -1,6 +1,6 @@
 # The deck
 
-`Coin-deck.pptx`, twelve slides, built by `build-deck.py`.
+`Coin-deck.pptx`, fourteen slides, built by `build-deck.py`.
 
 It is a script rather than a file somebody edits because every number on these
 slides is also a number in the repository, and a deck that has drifted from the

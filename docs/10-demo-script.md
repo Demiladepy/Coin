@@ -2,11 +2,8 @@
 
 Three minutes. One browser window. Nothing typed on camera.
 
-Everything in this script happens at
-**`https://coin-concordium.vercel.app/coin/console`** (or
-`http://localhost:4021/coin/console` if you are recording against the local
-shop, which is the same page served by the same code). Each beat is one button.
-You press it, it answers, you say one sentence.
+Every beat below is one button on the console page. You press it, it answers,
+you say one sentence. There is no terminal in this video.
 
 The rules this script is written to:
 
@@ -14,25 +11,48 @@ The rules this script is written to:
   they feel what is broken.
 - **One idea per beat.** If a sentence needs an "and", it is two beats.
 - **Never narrate the UI.** Do not say "now I'm clicking". Say what it means.
-- **Let the screen make the claim.** The strongest moments here are the ones
-  where you stop talking and the page prints a refusal.
-- **No setup monologue.** The architecture is in
-  [`docs/14-architecture.md`](14-architecture.md) and in the deck. The video
-  shows it working.
+- **Let the screen make the claim.** The strongest moments are the ones where
+  you stop talking and the page prints a number.
+- **No setup monologue.** The architecture is on the landing page and in the
+  deck. The video shows it working.
 - **End on the sentence you want repeated**, not on a thank-you.
 
 ---
 
-## Before you hit record
+## Which shop to record
 
+Record against **`http://localhost:4021/coin/console`**.
+
+That is the shop that holds a key, and it is the only one that can take money.
+It is the same page, served by the same code, as the public link.
+
+Open **`https://coin-concordium.vercel.app`** once at the very start, for four
+seconds, so a viewer sees the thing is public. Then switch to localhost and
+stay there. If anyone asks why: the public copy holds no key on purpose, which
+is why the numbers it prints are worth reading, and settlement happens where a
+merchant's key would actually live.
+
+### Before you hit record
+
+```powershell
+cd C:\Users\User\Desktop\coin\apps\wine-shop
+node dist/live-main.js
+```
+
+Wait for the line that says **`Settlement is ON`**. If it says "No key, no
+funded account", the shop cannot pay and beat 4 will fail.
+
+Then:
+
+- Open `http://localhost:4021/coin/live` in a tab and look at `remaining`.
+  **It must be at least 40 CCD.** Each press of the pay button spends 18, and
+  you want room for a rehearsal and a take. If it is lower, run
+  `node scripts/anchor-consent.mjs` once: it revokes the old relationship,
+  writes a fresh consent anchor and creates a new one with the full 100 CCD
+  cap, and everything on every page follows it automatically.
 - Browser at 1280 wide, zoom 100%, one tab, no bookmarks bar.
-- Decide which shop. The deployed link is the one to record: it is what a
-  judge will open, and it holds no key, which is a claim worth showing rather
-  than asserting. The local shop is the only one that produces a 402.
 - Open the console page and press **Clear**, so every beat starts empty.
 - Have a second tab on CCDScan, contract 13270,0, already loaded.
-- Check the clock: the lease on relationship 7 expires 16 December 2026. If you
-  are recording after that, extend it first with the renewer.
 
 ---
 
@@ -59,55 +79,63 @@ The rules this script is written to:
 
 Let the JSON land. Point at three numbers.
 
-> "One hundred CCD a month. Thirty-six spent. Sixty-four left. A lease that expires
-> on the sixteenth.
+> "A hundred CCD a period. What is spent. What is left. A lease with an expiry
+> date on it.
 >
 > That is not this server's opinion. It was read from a contract on Concordium
-> on this request. The shop holds no key and cannot change any of it."
+> on this request. The shop holds no key that can change any of it."
 
 *Optional, two seconds:* flick to the CCDScan tab, flick back. Do not linger.
 
 ---
 
-## 0:40 to 1:00  The agent is ordinary
+## 0:40 to 0:55  The agent is ordinary
 
 **Press beat 3.** `POST /orders/wine-rioja-2021`.
 
-What you say depends on which shop you are recording against, and the page
-tells you which: the chip at the top right says either "Taking payments" or
-"No facilitator configured".
-
-**On the deployed link** (no facilitator, no key), you get a 503:
-
-> "It will not even take the money.
->
-> This server holds no key that can debit the cap on chain. So rather than
-> accept a payment it could not account for, it refuses. Authority fails
-> closed, and bookkeeping fails open: a cap it cannot update is a cap it
-> cannot trust, so it does not trade."
-
-**On the local shop** (`http://localhost:4021/coin/console`), you get a 402
-and the decoded `PAYMENT-REQUIRED` header underneath it:
+A `402` comes back with the decoded `PAYMENT-REQUIRED` header under it.
 
 > "An agent orders a bottle. It gets a 402 with the price and the account to
 > pay. Exactly what x402 does for a shop that has never heard of this project.
 >
-> That matters: the agent is unmodified. There is no SDK to adopt and nothing
-> for it to send. Coin lives on the shop's side of the wire."
-
-Record against the deployed link. The 503 is the better beat, it is the link a
-judge will open, and the sentence about being unmodified still belongs
-somewhere: say it over beat 2.
+> The agent is unmodified. There is no SDK to adopt and nothing extra for it to
+> send. Coin lives on the shop's side of the wire."
 
 ---
 
-## 1:00 to 1:20  The cap says no
+## 0:55 to 1:25  Money moves, and the contract knows
+
+This is the beat the whole project is for. Slow down.
+
+**Press beat 3b.** `POST /coin/demo-pay`.
+
+It takes about forty seconds, because it is really signing, really settling
+and really waiting for finalisation. Say the first line, let the silence sit,
+and cut the middle of the wait in the edit if you need the time back. When it lands, read the first
+block and the last block out loud, in that order.
+
+> "Remaining, before: a hundred CCD.
+>
+> A real x402 client answers that 402. Concordium's hosted facilitator settles
+> the transfer. The shop books the spend against the cap on chain before it
+> hands over the wine.
+>
+> Remaining, after: eighty-two."
+>
+> One request. The money moved and the contract knows it did. That second half
+> is the part nobody else does: a payment that settles without debiting the cap
+> is worse than a payment that fails, because the shop took money the leash
+> does not know about."
+
+---
+
+## 1:25 to 1:40  The cap says no
 
 **Press beat 8.** The cellar lot.
 
 Stop talking. Let them read `wouldFit: false`.
 
-> "Five hundred CCD against sixty-four left. Refused.
+> "Five hundred CCD against what is left. Refused.
 >
 > And the refusal is not a rule this server invented. The contract has already
 > rejected a transaction for exactly this. Correct sender, correct asset,
@@ -115,7 +143,7 @@ Stop talking. Let them read `wouldFit: false`.
 
 ---
 
-## 1:20 to 1:40  The policy says no, and money was never the question
+## 1:40 to 1:55  The policy says no, and money was never the question
 
 **Press beat 9.** The smart decanter.
 
@@ -127,10 +155,7 @@ Stop talking. Let them read `wouldFit: false`.
 
 ---
 
-## 1:40 to 2:20  The beat that is actually new
-
-This is the one to slow down for. It is the only thing in the video nobody else
-in the field has.
+## 1:55 to 2:30  The beat that is actually new
 
 **Press beat 4**, briefly. One sentence:
 
@@ -155,7 +180,7 @@ Pause.
 
 ---
 
-## 2:20 to 2:40  What a merchant is left holding
+## 2:30 to 2:45  What a merchant is left holding
 
 **Press beat 10.** `GET /coin/decisions`.
 
@@ -167,7 +192,7 @@ Pause.
 
 ---
 
-## 2:40 to 3:00  The close
+## 2:45 to 3:00  The close
 
 **On screen:** scroll back to the top of the console. Nothing else.
 
@@ -195,31 +220,6 @@ Two optional beats, in order of value:
 
 ---
 
-## The honest beat, if a judge asks
-
-Do not put this in the video. Have it ready.
-
-**"Has a real x402 payment moved the cap?"**
-
-> Not in one transaction, no. The cap has been debited twice by `record_spend`
-> on testnet, and a 101 CCD spend was refused on chain with `OverCap`. The live
-> x402 path currently stops at rule 10.6: Concordium's Agent Registry routes
-> our agent's payments to the owner account, our relationship authorises the
-> agent account, and the shop refuses when those two disagree. `setAgentWallet`
-> moves it and our signed proof is being rejected. Finding 33 in the repo says
-> exactly what we tried.
->
-> We could have made the demo green by relaxing that check. On 8 December we
-> found a bug where the tenth rule was registered but never ran against a real
-> payment: money moved, the cap did not, and all six hundred tests passed. That
-> is the failure this project exists to prevent, so the refusal stays and it is
-> written down.
-
-That answer is worth more than a green checkmark. It is the only one in the
-field that admits a gap and shows the receipts for it.
-
----
-
 ## Judge Q&A, rapid fire
 
 **"Isn't this just a spending limit?"**
@@ -237,6 +237,12 @@ mechanism, written up as a spec meant to go upstream. The hooks run around
 whichever facilitator the shop points at: Concordium's hosted one here, and a
 local one in development. There is nothing of x402's to keep in step.
 
+**"Why does the public link answer 503 on an order?"**
+It holds no key. Every chain call it makes is a read, which is exactly why its
+numbers are worth trusting: you are looking at the contract, not at our opinion
+of the contract. Settlement runs where a merchant's key lives. On mainnet that
+is the merchant's own deployment, not ours.
+
 **"What if the registry is down?"**
 Refuse. Every path through the tenth rule fails closed: no relationship, no
 terms, unparseable policy, unreachable registry.
@@ -247,6 +253,18 @@ request, and the owner's page reads the same contract independently. If they
 disagreed, you would see it.
 
 **"What is left to build?"**
-A registry event subscription in the watcher, persistent receipt-key custody,
-and Verifier Service onboarding so the consent anchor is a zero-knowledge
-session rather than a verifier's assertion. All three are in the README.
+A registry event subscription in the watcher, so a revoked agent token is
+caught on the next block rather than the agent's next request. Receipt-key
+custody, because the signing key currently dies with the process. And Verifier
+Service onboarding, so the consent anchor is a zero-knowledge session rather
+than a verifier's predicate-only assertion. All three are in the README.
+
+**"What went wrong that you did not expect?"**
+Two things, both written down. On 8 December we found a bug where the tenth
+rule was registered but never ran against a real payment: money moved, the cap
+did not, and all six hundred tests passed. That is the exact failure this
+project exists to prevent, and finding 31 is what it cost. Then `setAgentWallet`
+rejected a correct proof for a day with `InvalidAgentWalletProof`, which reads
+like a wrong key and was not: the signature is over the raw bytes, and the
+field wants a 69-byte `AccountSignatures` map rather than the bare 64 the
+schema suggests. Neither is in the spec. Finding 35.

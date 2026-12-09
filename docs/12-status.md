@@ -22,11 +22,11 @@ you check that line without taking my word for it.
 | 3 | 29 contract properties, one test each | The CI job named "29 contract tests" |
 | 4 | 662 TypeScript tests, 16 projects, 0 failures | The CI job named "662 TypeScript tests", counts in its log |
 | 5 | The whole workspace typechecks under `strict` + `exactOptionalPropertyTypes` | Same CI run, `pnpm -r typecheck` step |
-| 6 | A consent anchor written on chain by a verifier | [`623681b7…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=623681b760285536bd7e4cb2afcf020f177474a7124e84e47e5d033f42371a26) — `REGISTER_DATA`, 77 bytes of CBOR |
-| 7 | A relationship created and accepted on chain, by two parties | Relationship 7: create [`e519ca9a…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=e519ca9ae5d934525498536587ecef348b65a1ed301d263e3454f7f8a6f6497c), accept [`727a4297…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=727a42978051d0f8f992443bc828d378ddcc020dcf5c7a644517044abb769803) |
-| 8 | Real CCD moved from the agent to the shop | [`53fbd1f8…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=53fbd1f820b39fb58ac268ffdb5df26de076f782dddefaff16df269039bbc6c0) — 18 CCD. A **direct transfer**, not an x402 settlement; see Not done #1 |
-| 9 | The spend booked against the cap, bound to the policy hash | [`9f711b37…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=9f711b377058b2aba750f84222423de1c6aea590835265d16504eea6ecd9b916) |
-| 10 | **The contract refusing a spend over the cap** | [`7cf2b237…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=7cf2b2376255ade234edd622c9da4c444f5573bab8e77b84674e5a0b9b2c0b0d) — `OverCap`, and the counter did not move |
+| 6 | A consent anchor written on chain by a verifier | [`46b90fec…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=46b90fec2a07469d14df2edadeb45df559f92511eac8f9e53b8c05a5b6456732) — `REGISTER_DATA`, 77 bytes of CBOR |
+| 7 | A relationship created and accepted on chain, by two parties | Relationship 8: create [`e3c1bea2…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=e3c1bea2513129dd4e10d63dd7003a0b3a94c097b99e8373e7d74839adef3521), accept [`2631d1b7…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=2631d1b741a8d5bf21d20118d6a27e1e483b231154ef0fe63a5839d91be760f1) |
+| 8 | Real CCD moved from the agent to the shop | [`29819718…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=29819718371b8d27c60e9c5d65cb1130d2f6b43dc0c2915f69dd40a32a499f8e) — 18 CCD. A **direct transfer**, not an x402 settlement; see Not done #1 |
+| 9 | The spend booked against the cap, bound to the policy hash | [`8fb013a5…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=8fb013a591d2382ddd45eb68209a602ab9d0618329b4d6391dcd68214baafdf0) |
+| 10 | **The contract refusing a spend over the cap** | [`990fe162…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=990fe1624b124a97b0085d7d79d411919f68f60cf83580a83622aaf846081051) — `OverCap`, and the counter did not move |
 | 11 | A revoke, immediate and terminal, on chain | [`7e017907…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=7e01790703d034ff72dcf48a790d3b24184dcfbeed6156d82c37ba8cdb4fca38) |
 | 12 | A deployed shop that reads the contract on every request, holding no key | `curl https://coin-concordium.vercel.app/coin/live` |
 | 13 | A non-payment action the owner allowed, allowed live | `GET /orders` with a token → `200` and the remaining balance from chain |
@@ -56,7 +56,7 @@ Ordered by how much each one costs the submission.
 **State: a payment settled; the cap did not move, and the reason is correct.**
 
 On 8 December 2026 a real x402 payment went through for the first time: 18 CCD
-on relationship 7, settled on Concordium testnet, transaction
+on relationship 8, settled on Concordium testnet, transaction
 [`a0ab12f1...`](https://ccdexplorer.io/testnet/transaction/a0ab12f1b18b221f6a59ffc089f77f49729055594971dd42f0afb9fd657c2fa2).
 
 It was never blocked on a key. x402's own documentation says anyone can run a
@@ -97,10 +97,10 @@ With that sent
 
 ```powershell
 node scripts/live-pay.mjs
-#   relationship 7 before   remaining 100.000000   settled_count 0
+#   relationship 8 before   remaining 100.000000   settled_count 0
 #   402 -- 18000000 CCD to the shop
 #   200 -- {"ordered":"wine-rioja-2021", ...}
-#   relationship 7 after    remaining  82.000000   settled_count 1
+#   relationship 8 after    remaining  82.000000   settled_count 1
 #   Money moved, and the contract knows it did.
 ```
 
@@ -259,7 +259,7 @@ list row truncates the shop domain and the relationship id.
 ## What the scores actually were, and why
 
 A hostile judge pass was run on 7 December against **this** build — it saw
-relationship 7, the live `/coin/live`, the self-check feed and the current
+relationship 8, the live `/coin/live`, the self-check feed and the current
 README. Not an earlier one.
 
 | criterion | score | moved since? |

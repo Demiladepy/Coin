@@ -1,6 +1,6 @@
 # The deck, as a script
 
-Twelve slides. You build them; this is what goes on each one and what you say
+Fourteen slides. You build them; this is what goes on each one and what you say
 over it.
 
 Two rules that matter more than the content:

@@ -77,7 +77,7 @@ those words, because the gap is more useful to a judge than a pretence.
 ## Step 3. The relationship goes on chain
 
 The owner sends `create_relationship` to contract **`13270,0`** on Concordium
-testnet. The shop sends `accept_relationship`. That makes **relationship 7**:
+testnet. The shop sends `accept_relationship`. That makes **relationship 8**:
 
 | | |
 |---|---|
@@ -195,10 +195,10 @@ The slogan is *authority fails closed; bookkeeping fails open*. The payment
 has already settled and cannot be unmade, so it is reconciled by hand and the
 goods are not shipped.
 
-*Check it:* relationship 7 has `settled_count = 2` and `spent = 36` of 100 CCD,
+*Check it:* relationship 8 has `settled_count = 1` and `spent = 18` of 100 CCD,
 and there is a **rejected** `record_spend` on CCDScan for 101 CCD against the
 same cap:
-[`7cf2b237…32fc6a`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=7cf2b2376255ade234edd622c9da4c444f5573bab8e77b84674e5a0b9b2c0b0d).
+[`990fe162…32fc6a`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=990fe1624b124a97b0085d7d79d411919f68f60cf83580a83622aaf846081051).
 `OverCap`, spent counter unmoved. That is the chain saying no, not a server
 saying no.
 
@@ -279,7 +279,7 @@ button, showing the path before the call and the unedited body after it.
 ## Where testnet ends, said plainly
 
 The loop itself is closed. On 9 December 2026 an unmodified x402 client paid
-the shop, the tenth rule read relationship 7 from the contract, Concordium's
+the shop, the tenth rule read relationship 8 from the contract, Concordium's
 hosted facilitator settled the transfer, and the spend was booked against the
 cap in the same request. `remaining` went from 100 CCD to 82 and
 `settled_count` from 0 to 1. Nothing about that path is rehearsal.

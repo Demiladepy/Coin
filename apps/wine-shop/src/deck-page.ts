@@ -29,11 +29,13 @@ const SLIDES: readonly (readonly [string, string])[] = [
   ["Who built it", "Demilade Ayeku. Software engineer and researcher, Lagos."],
   ["Problem", "Nine rules about the transaction. None about the agent."],
   ["Solution", "A relationship on chain the agent cannot touch."],
+  ["It works", "One request: an unmodified x402 client pays and the cap moves on chain."],
   ["Proof", "The chain refusing a spend that was correct in every other respect."],
   ["Architecture", "Nine steps, and the demo as eleven buttons."],
   ["Why Concordium", "Five integrations, and the three things deliberately not claimed."],
   ["Competition", "Four built the payer's seatbelt. Coin built the shop's."],
   ["Who uses it", "Owners, shops, and agent builders, who do nothing."],
+  ["The owner's side", "Every agent on one page, and a Stop button that is a transaction."],
   ["Roadmap", "Testnet to mainnet, and the ask."],
 ];
 
@@ -44,7 +46,7 @@ export function renderDeckPage(): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Coin: the deck</title>
-<meta name="description" content="Twelve slides on standing, scoped, revocable authority for AI agents on Concordium. View in the browser or download the .pptx.">
+<meta name="description" content="Fourteen slides on standing, scoped, revocable authority for AI agents on Concordium. View in the browser or download the .pptx.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Inter:wght@400;500&display=swap" rel="stylesheet">
@@ -75,7 +77,7 @@ export function renderDeckPage(): string {
 
 <main class="wrap deck">
   <p class="eyebrow">The deck</p>
-  <h1>Twelve slides.</h1>
+  <h1>Fourteen slides.</h1>
   <p class="lede">
     Standing, scoped, revocable authority for AI agents, enforced by a contract
     on Concordium. Built for the Concordium Trusted Agents Hackathon.

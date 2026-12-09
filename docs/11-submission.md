@@ -74,7 +74,7 @@ against what it ought to be.
 > signing, a record naming someone else, and a consent pointing at another
 > anchor.
 >
-> Everything is live on Concordium testnet: contract `13270,0`, relationship 7,
+> Everything is live on Concordium testnet: contract `13270,0`, relationship 8,
 > a real consent anchor, real payments, and a `record_spend` the contract
 > **refused** with `OverCap` where everything about the call was correct except
 > the amount. The deployed shop reads that contract on every request and holds no
@@ -191,8 +191,8 @@ Full version: [`docs/09-mainnet.md`](09-mainnet.md). The paste-sized version:
 | The relationship, as JSON | https://coin-concordium.vercel.app/coin/live |
 | Repository | https://github.com/Demiladepy/Coin |
 | Contract | https://testnet.ccdscan.io/contracts?dcount=1&dentity=contract&dcontractAddressIndex=13270&dcontractAddressSubIndex=0 |
-| The refused spend | https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=7cf2b2376255ade234edd622c9da4c444f5573bab8e77b84674e5a0b9b2c0b0d |
-| The consent anchor | https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=623681b760285536bd7e4cb2afcf020f177474a7124e84e47e5d033f42371a26 |
+| The refused spend | https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=990fe1624b124a97b0085d7d79d411919f68f60cf83580a83622aaf846081051 |
+| The consent anchor | https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=46b90fec2a07469d14df2edadeb45df559f92511eac8f9e53b8c05a5b6456732 |
 | Claims ledger | https://github.com/Demiladepy/Coin/blob/main/docs/CLAIMS.md |
 | Path to mainnet | https://github.com/Demiladepy/Coin/blob/main/docs/09-mainnet.md |
 | How it works, end to end | https://github.com/Demiladepy/Coin/blob/main/docs/14-architecture.md |

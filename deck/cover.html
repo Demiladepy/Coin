@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<!--
+  The submission form's project image, as a page rather than as a binary.
+
+  It is here, in the repository, because the one picture of this project that
+  a judge sees before anything else should be reviewable in a diff like
+  everything else. `node scripts/shoot-cover.mjs` turns it into deck/cover.png
+  at exactly 1200 by 630.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Coin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --teal:#019d91;
+    --ink:#09090b;
+    --paper:#ffffff;
+    --fog:#9f9fa9;
+    --cloud:#e4e4e7;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:1200px;height:630px;overflow:hidden}
+  body{
+    background:var(--ink);
+    color:var(--paper);
+    font-family:'Inter',system-ui,sans-serif;
+    display:flex;
+    flex-direction:column;
+    justify-content:space-between;
+    padding:64px 72px;
+    position:relative;
+  }
+  /* One soft wash of the brand colour, bottom right, so the card is not a
+     black rectangle with text on it. Kept well under the type. */
+  body::after{
+    content:"";
+    position:absolute;
+    right:-180px;
+    bottom:-240px;
+    width:720px;
+    height:720px;
+    border-radius:50%;
+    background:radial-gradient(circle,rgba(1,157,145,0.30) 0%,rgba(1,157,145,0) 68%);
+    pointer-events:none;
+  }
+  .top{display:flex;align-items:center;gap:14px;position:relative;z-index:1}
+  .mark{
+    width:30px;height:30px;border-radius:9px;
+    background:var(--teal);
+    box-shadow:0 0 0 7px rgba(1,157,145,0.14);
+  }
+  .word{font-family:'DM Sans',sans-serif;font-weight:700;font-size:30px;letter-spacing:-0.02em}
+  .where{
+    margin-inline-start:auto;
+    font-size:15px;color:var(--fog);font-weight:500;letter-spacing:0.01em;
+  }
+  .mid{position:relative;z-index:1}
+  .rule{width:64px;height:3px;background:var(--teal);margin-bottom:30px}
+  h1{
+    font-family:'DM Sans',sans-serif;
+    font-weight:700;
+    font-size:67px;
+    line-height:1.06;
+    letter-spacing:-0.033em;
+    max-width:19ch;
+  }
+  h1 em{font-style:normal;color:var(--teal)}
+  .sub{
+    margin-top:26px;
+    font-size:21px;
+    line-height:1.5;
+    color:var(--cloud);
+    max-width:56ch;
+    font-weight:400;
+  }
+  .bottom{
+    display:flex;align-items:flex-end;justify-content:space-between;gap:40px;
+    position:relative;z-index:1;
+  }
+  .facts{display:flex;gap:44px}
+  .fact{display:flex;flex-direction:column;gap:5px}
+  .fact b{font-family:'DM Sans',sans-serif;font-weight:700;font-size:26px;letter-spacing:-0.02em}
+  .fact span{font-size:13px;color:var(--fog);letter-spacing:0.02em}
+  .url{
+    font-family:'JetBrains Mono',ui-monospace,monospace;
+    font-size:14px;
+    color:var(--teal);
+    letter-spacing:-0.01em;
+    padding-bottom:4px;
+  }
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="mark"></div>
+  <div class="word">Coin</div>
+  <div class="where">Concordium Trusted Agents Hackathon</div>
+</div>
+
+<div class="mid">
+  <div class="rule"></div>
+  <h1>x402 checks nine rules.<br>Coin adds the <em>tenth</em>.</h1>
+  <p class="sub">
+    Standing, scoped, revocable authority for AI agents, held in a Concordium
+    contract instead of inside the agent. The shop asks the chain what this
+    agent may do, on every request, and refuses when the answer says no.
+  </p>
+</div>
+
+<div class="bottom">
+  <div class="facts">
+    <div class="fact"><b>100&nbsp;CCD</b><span>cap, held on chain</span></div>
+    <div class="fact"><b>10</b><span>checks, one of them new</span></div>
+    <div class="fact"><b>0</b><span>admin keys</span></div>
+    <div class="fact"><b>0</b><span>forks of x402</span></div>
+  </div>
+  <div class="url">coin-concordium.vercel.app</div>
+</div>
+
+</body>
+</html>

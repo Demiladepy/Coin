@@ -97,6 +97,19 @@ function beats(model: ConsoleModel): readonly Beat[] {
       path: `/orders/${cheap}`,
       rule: "x402's nine rules are about the transaction. None of them has asked who this agent is.",
     },
+    ...(model.payRoute
+      ? [
+          {
+            n: "3b",
+            title: "Pay for real, and watch the cap move",
+            says:
+              "An unmodified x402 client answers the 402, Concordium's hosted facilitator settles the transfer, and the shop books the spend against the cap before it hands over the goods. Read the last two lines: the contract's own remaining balance, before and after.",
+            method: "POST" as const,
+            path: "/coin/demo-pay",
+            rule: "The whole claim, in one request. Money moved and the contract knows it did.",
+          },
+        ]
+      : []),
     {
       n: "4",
       title: "Take an action token",
@@ -160,19 +173,6 @@ function beats(model: ConsoleModel): readonly Beat[] {
       path: "/coin/decisions",
       rule: "Authority fails closed; bookkeeping fails open. Both are written down.",
     },
-    ...(model.payRoute
-      ? [
-          {
-            n: "3b",
-            title: "Pay for real, and watch the cap move",
-            says:
-              "An unmodified x402 client answers the 402, Concordium's hosted facilitator settles the transfer, and the shop books the spend against the cap before it hands over the goods. Read the last two lines: the contract's own remaining balance, before and after.",
-            method: "POST" as const,
-            path: "/coin/demo-pay",
-            rule: "The whole claim, in one request. Money moved and the contract knows it did.",
-          },
-        ]
-      : []),
     ...(model.settlementRoute
       ? [
           {

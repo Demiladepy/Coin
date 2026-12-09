@@ -418,6 +418,108 @@ def s06_solution(p):
     return s
 
 
+def s06b_works(p):
+    """The money shot. Everything before this slide is an argument; this is the
+    argument having happened, in one request, with the chain's own numbers on
+    either side of it."""
+    s = slide(p)
+    label(s, "It works  ·  one request, end to end")
+    text(
+        s,
+        "An unmodified x402 client pays.\nThe cap moves on chain.",
+        x=M,
+        y=Inches(1.1),
+        w=Inches(4.3),
+        size=21,
+        color=WHITE,
+        bold=True,
+        font=HEAD,
+        line=1.12,
+    )
+    text(
+        s,
+        "The agent gets a 402 and answers it with upstream's own client. Nothing "
+        "Coin-specific is in the payload.\n\n"
+        "Concordium's hosted facilitator settles the transfer. Before the shop "
+        "hands over the wine, it books the spend against the relationship's cap "
+        "in the same request.\n\n"
+        "Read the first block and the last. A payment that settles without "
+        "debiting the cap is worse than one that fails: the shop took money the "
+        "leash does not know about.",
+        x=M,
+        y=Inches(2.25),
+        w=Inches(4.3),
+        size=10,
+        color=MUTED,
+        font=BODY,
+        line=1.4,
+    )
+    text(
+        s,
+        "remaining  100 CCD  \u2192  82 CCD",
+        x=M,
+        y=Inches(4.45),
+        w=Inches(4.3),
+        size=12,
+        color=TEAL,
+        bold=True,
+        font=HEAD,
+    )
+    shot(s, "pay.jpg", x=Inches(5.25), y=Inches(1.15), w=Inches(4.35))
+    footer(s)
+    return s
+
+
+def s11b_owner(p):
+    """What an owner is actually left holding: one page, read from the contract,
+    with a Stop button that is a transaction rather than a support ticket."""
+    s = slide(p)
+    label(s, "The owner's side  ·  every agent, and how to stop it")
+    shot(s, "owner.jpg", x=M, y=Inches(1.1), w=Inches(5.4))
+    text(
+        s,
+        "One page per owner.",
+        x=Inches(6.2),
+        y=Inches(1.3),
+        w=Inches(3.3),
+        size=17,
+        color=WHITE,
+        bold=True,
+        font=HEAD,
+        line=1.15,
+    )
+    text(
+        s,
+        "What each agent may still do, what is left of its allowance, and when "
+        "its lease runs out.\n\n"
+        "Every relationship that ended stays on the page with the reason it "
+        "ended, because a shop asking about that pair still gets an answer.\n\n"
+        "The page holds no key. It reads the same contract the shop reads, "
+        "independently, so if the two ever disagreed you would see it.",
+        x=Inches(6.2),
+        y=Inches(2.1),
+        w=Inches(3.3),
+        size=9.5,
+        color=MUTED,
+        font=BODY,
+        line=1.4,
+    )
+    text(
+        s,
+        "Stop is one transaction, and it bites on the agent's next request.",
+        x=Inches(6.2),
+        y=Inches(4.3),
+        w=Inches(3.3),
+        size=9.5,
+        color=TEAL,
+        bold=True,
+        font=HEAD,
+        line=1.3,
+    )
+    footer(s)
+    return s
+
+
 def s07_proof(p):
     s = slide(p)
     label(s, "It is real  ·  the chain says no")
@@ -656,7 +758,8 @@ def main() -> None:
     p = deck()
     for build in (
         s01_cover, s02_title, s03_why_now, s04_team, s05_problem, s06_solution,
-        s07_proof, s08_architecture, s09_why, s10_competition, s11_users, s12_roadmap,
+        s06b_works, s07_proof, s08_architecture, s09_why, s10_competition,
+        s11_users, s11b_owner, s12_roadmap,
     ):
         build(p)
     p.save(OUT)
