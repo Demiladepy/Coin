@@ -30,6 +30,14 @@ export interface ConsoleModel {
   readonly demoAgent: string | null;
   /** Whether `/coin/settlement` exists here. Only the live shop serves it. */
   readonly settlementRoute: boolean;
+  /**
+   * Whether this shop can run a whole x402 payment on its own machine.
+   *
+   * It is false on the public deployment on purpose: that one holds no key,
+   * which is the reason its numbers are worth reading. A shop that cannot
+   * sign cannot settle, so the button that settles is not offered there.
+   */
+  readonly payRoute: boolean;
 }
 
 interface Beat {
@@ -152,6 +160,19 @@ function beats(model: ConsoleModel): readonly Beat[] {
       path: "/coin/decisions",
       rule: "Authority fails closed; bookkeeping fails open. Both are written down.",
     },
+    ...(model.payRoute
+      ? [
+          {
+            n: "3b",
+            title: "Pay for real, and watch the cap move",
+            says:
+              "An unmodified x402 client answers the 402, Concordium's hosted facilitator settles the transfer, and the shop books the spend against the cap before it hands over the goods. Read the last two lines: the contract's own remaining balance, before and after.",
+            method: "POST" as const,
+            path: "/coin/demo-pay",
+            rule: "The whole claim, in one request. Money moved and the contract knows it did.",
+          },
+        ]
+      : []),
     ...(model.settlementRoute
       ? [
           {

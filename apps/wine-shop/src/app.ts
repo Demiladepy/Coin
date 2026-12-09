@@ -51,6 +51,14 @@ export interface WineShopConfig {
   readonly demoAgent?: string;
   /** True when this shop also serves `/coin/settlement`, which only the live one does. */
   readonly settlementRoute?: boolean;
+  /**
+   * Runs one whole x402 payment, end to end, and reports what the cap did.
+   *
+   * Only the shop that holds a key can offer this, which is why it arrives as
+   * a handler rather than as a flag: the public deployment has nothing to
+   * mount here and its console does not show the button.
+   */
+  readonly payHandler?: express.RequestHandler;
   /** The owner account, for the landing page. */
   readonly owner?: string;
   /**
@@ -376,6 +384,16 @@ export function createApp(config: WineShopConfig): Express {
     res.json(buildPaymentOption(config.shop, item));
   });
 
+  /**
+   * Run one whole x402 payment against this shop and say what the cap did.
+   *
+   * Mounted before the payment middleware, because this route is the thing
+   * that *makes* a payment: gating it behind one would be a loop.
+   */
+  if (config.payHandler !== undefined) {
+    app.post("/coin/demo-pay", config.payHandler);
+  }
+
   // --- the paid route -------------------------------------------------------
   if (config.paymentMiddleware !== undefined) {
     app.use(config.paymentMiddleware);
@@ -650,6 +668,7 @@ export function createApp(config: WineShopConfig): Express {
         demoAgent: config.demoAgent ?? null,
         live: config.paymentMiddleware !== undefined,
         settlementRoute: config.settlementRoute === true,
+        payRoute: config.payHandler !== undefined,
       }),
     );
   });

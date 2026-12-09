@@ -1253,3 +1253,55 @@ from the renewal key so that both refusals sit on a public explorer next to
 the success. Those two are behind their own flag rather than inside `--send`,
 because a script that puts the word revoke on a live relationship should say
 so in its own name.
+
+## 35. The proof was never wrong. The envelope was, twice
+
+9 December 2026. `setAgentWallet` had been rejecting a correctly built 162-byte
+message with `-7212 InvalidAgentWalletProof` for a day, and every reading of
+that error points at the key. It was not the key. Piotr Wojcik at Concordium
+named both faults in one message.
+
+**The signature is over the raw bytes.** We were signing
+`SHA256(account || eight zero bytes || message)`, which is the browser wallet's
+`signMessage` convention and the form CIS-3 `permit` is built on. This contract
+does not use it. Plain Ed25519 over the 162 bytes is what it checks. Finding 28
+recorded the layout as undocumented and finding 32 recorded it as published;
+neither said which of the two signing conventions applied, and both are
+plausible on a Concordium contract.
+
+**The `signature` field is a map, not a signature.** The module's own schema
+renders it as a u32-length-prefixed byte list, which reads as "put the
+signature here". That `Vec<u8>` is only the outer envelope. Inside it the
+contract parses a serialised Concordium `AccountSignatures` map, so an ordinary
+single-key account has to send 69 bytes:
+
+```
+01 00  01 00  00  || <64-byte signature>
+^^     ^^     ^^
+|      |      Ed25519
+|      one key, at index 0
+one credential, at index 0
+```
+
+Bare 64 bytes do not parse as that map, and a parse failure is reported as
+`InvalidAgentWalletProof`. One error code covers "your signature does not
+verify" and "your bytes are not a signatures map", and only the first of those
+is what the name suggests.
+
+The fix is nine lines:
+[`b36a8156…83f87c`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=b36a8156047ac483830bd37897befa277cd5fba426be4f9f98f39498b483f87c)
+finalised with no reject, and `agentWallet` for token 1829 moved from the owner
+account to the agent's own. Finding 33's refusal, which was the tenth rule
+correctly declining a payment the registry and the relationship disagreed
+about, stopped firing the moment they agreed. Minutes later an unmodified x402
+client paid the shop through Concordium's hosted facilitator and the cap moved
+from 100 CCD to 82 in the same request.
+
+Two things worth keeping from this. A single error code spanning both "wrong
+proof" and "malformed container" sends every reader to the wrong half of the
+problem, and the 69-byte envelope appears in no version of CIS-8004 we could
+find. Both are worth raising with the spec editors rather than working around
+quietly.
+
+Also: we were one message away from this for a day and did not ask. The answer
+took Piotr four minutes to write.

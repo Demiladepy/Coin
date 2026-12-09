@@ -74,7 +74,7 @@ against what it ought to be.
 > signing, a record naming someone else, and a consent pointing at another
 > anchor.
 >
-> Everything is live on Concordium testnet: contract `13270,0`, relationship 5,
+> Everything is live on Concordium testnet: contract `13270,0`, relationship 7,
 > a real consent anchor, real payments, and a `record_spend` the contract
 > **refused** with `OverCap` where everything about the call was correct except
 > the amount. The deployed shop reads that contract on every request and holds no
@@ -146,14 +146,16 @@ Full version: [`docs/09-mainnet.md`](09-mainnet.md). The paste-sized version:
 
 ## What is left to build?
 
-> Three things. One x402 settlement and a `record_spend` in the same
-> transaction. The cap has been debited on chain and an over-cap spend refused
-> on chain, but the live path stops at rule 10.6 while the Agent Registry and
-> the relationship disagree about the agent's wallet. A registry event
-> subscription in the watcher, so a revoked agent is revoked here rather than
-> waiting for its lease to lapse. And Verifier Service onboarding, so the
-> consent anchor is a zero-knowledge session rather than a verifier's
-> assertion.
+> Three things, and none of them is the core loop: an unmodified x402 client
+> already pays this shop through Concordium's hosted facilitator and the cap
+> debits in the same request.
+>
+> A registry event subscription in the watcher, so a revoked agent token is
+> caught on the next block rather than on the agent's next request. Receipt-key
+> custody, because the signing key currently lives in process memory and dies
+> with it, which is right for a demo and wrong for a merchant. And Verifier
+> Service onboarding, so the consent anchor is a zero-knowledge session rather
+> than a verifier's predicate-only assertion.
 
 ## Who would use it, and how?
 
@@ -189,8 +191,8 @@ Full version: [`docs/09-mainnet.md`](09-mainnet.md). The paste-sized version:
 | The relationship, as JSON | https://coin-concordium.vercel.app/coin/live |
 | Repository | https://github.com/Demiladepy/Coin |
 | Contract | https://testnet.ccdscan.io/contracts?dcount=1&dentity=contract&dcontractAddressIndex=13270&dcontractAddressSubIndex=0 |
-| The refused spend | https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=09505fad1c6dc341b63ef9e2cdc90a668d053b401873a941e7eaddb84c32fc6a |
-| The consent anchor | https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=575c4c655c4d867b0f6a27c8d9138ea9c67ca7b5fd088fd63cf4d610e07052aa |
+| The refused spend | https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=7cf2b2376255ade234edd622c9da4c444f5573bab8e77b84674e5a0b9b2c0b0d |
+| The consent anchor | https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=623681b760285536bd7e4cb2afcf020f177474a7124e84e47e5d033f42371a26 |
 | Claims ledger | https://github.com/Demiladepy/Coin/blob/main/docs/CLAIMS.md |
 | Path to mainnet | https://github.com/Demiladepy/Coin/blob/main/docs/09-mainnet.md |
 | How it works, end to end | https://github.com/Demiladepy/Coin/blob/main/docs/14-architecture.md |
@@ -200,16 +202,14 @@ Full version: [`docs/09-mainnet.md`](09-mainnet.md). The paste-sized version:
 
 Short, specific, and each one unblocks something. Send them together.
 
-1. **`setAgentWallet`.** The 162-byte layout is published and we build it
-   exactly as specified, with the nonce read from `getAgentWalletNonce` and a
-   deadline ten minutes out. Both the raw message and
-   `SHA256(account || eight zero bytes || message)`, the `check_account_signature`
-   form CIS-3 `permit` uses, are rejected with `-7212`
-   `InvalidAgentWalletProof`. What exactly is the signature over, and does the
-   `signature` field want the bare 64 bytes the module's own schema describes
-   or a full `AccountSignatures` map? Until this works, `agentWallet` cannot be
-   moved off the owner account by anyone who registered through the official
-   site, and the owner/payer distinction the field exists for is unreachable.
+1. ~~**`setAgentWallet`.**~~ **Answered, 9 December 2026.** Piotr Wojcik: the
+   signature is plain Ed25519 over the raw 162 bytes, with no prehash, and the
+   `signature` field carries a serialised `AccountSignatures` map rather than
+   the bare 64 bytes the schema's `Vec<u8>` suggests. A single-key account
+   sends 69: `01 00 01 00 00` and then the signature. Sent and finalised as
+   `b36a8156…`; `agentWallet` for token 1829 is now the agent account. Worth
+   raising with the spec editors: the 69-byte envelope is not in CIS-8004, and
+   its absence costs a day and reads as a wrong key.
 2. **Verifier Service.** What does onboarding need for a testnet Verify & Access
    flow: is a Reown project id plus a funded account the whole list?
 3. **`did:ccd`.** The marketing pages promise one; the normative pages define

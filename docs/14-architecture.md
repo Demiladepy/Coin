@@ -77,15 +77,15 @@ those words, because the gap is more useful to a judge than a pretence.
 ## Step 3. The relationship goes on chain
 
 The owner sends `create_relationship` to contract **`13270,0`** on Concordium
-testnet. The shop sends `accept_relationship`. That makes **relationship 5**:
+testnet. The shop sends `accept_relationship`. That makes **relationship 7**:
 
 | | |
 |---|---|
 | owner | `4keU5xbgWdA6QdTsTBAUPV48cVgFjtmJJf8ujmJb32e2K7Xk6Y` |
 | agent | `3buWsU2Sg83ouiiod9v6hhbpmnAGwUBZ7EtcMMeCHLNyJKaxwN` |
 | shop | `35P5nr88KTfAhVUatdS9SNVvxcDWibDFD4vLDAbF4rJzS9qybC` |
-| cap | 60 CCD per period |
-| lease | expires 14 December 2026 |
+| cap | 100 CCD per period |
+| lease | expires 16 December 2026 |
 | policy hash | `48bf7e…ae3100` |
 | consent anchor | `4916c6…7f5cfdaf` |
 
@@ -195,10 +195,10 @@ The slogan is *authority fails closed; bookkeeping fails open*. The payment
 has already settled and cannot be unmade, so it is reconciled by hand and the
 goods are not shipped.
 
-*Check it:* relationship 5 has `settled_count = 2` and `spent = 36` of 60 CCD,
-and there is a **rejected** `record_spend` on CCDScan for 61 CCD against the
+*Check it:* relationship 7 has `settled_count = 2` and `spent = 36` of 100 CCD,
+and there is a **rejected** `record_spend` on CCDScan for 101 CCD against the
 same cap:
-[`09505fad…32fc6a`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=09505fad1c6dc341b63ef9e2cdc90a668d053b401873a941e7eaddb84c32fc6a).
+[`7cf2b237…32fc6a`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=7cf2b2376255ade234edd622c9da4c444f5573bab8e77b84674e5a0b9b2c0b0d).
 `OverCap`, spent counter unmoved. That is the chain saying no, not a server
 saying no.
 
@@ -272,22 +272,30 @@ button, showing the path before the call and the unedited body after it.
 | `apps/owner-app` | the owner's side, including Stop |
 | `specs/extensions/coin-authority.md` | the extension written as a spec, meant to go upstream |
 
-660 tests. The ones that matter are the ones that assert a refusal.
+662 tests. The ones that matter are the ones that assert a refusal.
 
 ---
 
-## What is not finished, said plainly
+## Where testnet ends, said plainly
 
-Three things, and they are in the README rather than buried here:
+The loop itself is closed. On 9 December 2026 an unmodified x402 client paid
+the shop, the tenth rule read relationship 7 from the contract, Concordium's
+hosted facilitator settled the transfer, and the spend was booked against the
+cap in the same request. `remaining` went from 100 CCD to 82 and
+`settled_count` from 0 to 1. Nothing about that path is rehearsal.
 
-1. **One transaction carrying an x402 settlement and a `record_spend`
-   together** has not landed. The cap has been debited by `record_spend`
-   transactions and a 61 CCD spend was refused on chain, but the live x402 path
-   currently stops at rule 10.6: the Agent Registry routes agent 1829's
-   payments to the owner account while the relationship authorises the agent
-   account, and `setAgentWallet`'s signed proof is being rejected. See
-   [finding 33](01-findings.md). The refusal is correct and it stays.
-2. **The watcher's registry event subscription.** The refusal exists and is
-   tested; the subscription that makes it automatic does not.
-3. **The consent anchor is predicate-only, not zero-knowledge.** Verifier
-   Service onboarding is the gap, and it is a request rather than code.
+Three things are still built on testnet assumptions, and each one has a named
+next step rather than an open question:
+
+1. **The watcher's registry event subscription.** A revoked agent token is
+   caught on the agent's next request, because every path re-reads the
+   registry. What is missing is the subscription that would catch it on the
+   next *block* instead. The refusal exists and is tested; the stream does not.
+2. **Receipt keys live in process memory.** Correct for a demo, wrong for a
+   merchant: restart the shop and yesterday's receipts stop verifying against
+   the current key. Mainnet needs custody, which is a deployment decision and
+   not a code change.
+3. **The consent anchor is a verifier's predicate-only assertion**, not a
+   Concordium zero-knowledge session. The on-chain half is real and a stranger
+   can walk it with no keys. The identity half needs Verifier Service
+   onboarding, which is an application rather than a commit.

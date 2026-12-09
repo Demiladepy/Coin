@@ -320,7 +320,7 @@ export function renderLandingPage(m: LandingModel): string {
       <span class="proof__h mono">docs/CLAIMS.md</span>
     </a>
     <a class="proof" href="${REPO}/blob/main/docs/01-findings.md">
-      <h3 class="proof__t">Thirty-four findings</h3>
+      <h3 class="proof__t">Thirty-five findings</h3>
       <p class="proof__b">Including the one where the tenth rule was registered but never ran against a real payment: money moved, the cap did not, and every test passed.</p>
       <span class="proof__h mono">docs/01-findings.md</span>
     </a>
@@ -328,7 +328,7 @@ export function renderLandingPage(m: LandingModel): string {
 </section>
 
 <section class="wrap numbers">
-  <div class="num"><span class="num__n">660</span><span class="num__k">tests</span></div>
+  <div class="num"><span class="num__n">662</span><span class="num__k">tests</span></div>
   <div class="num"><span class="num__n">12</span><span class="num__k">contract entrypoints</span></div>
   <div class="num"><span class="num__n">0</span><span class="num__k">admin keys</span></div>
   <div class="num"><span class="num__n">0</span><span class="num__k">forks of x402</span></div>

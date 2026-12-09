@@ -108,7 +108,7 @@ This is the most important slide in the deck. Make it the plainest.
 
 **On the slide:** a screenshot of CCDScan showing the rejected transaction.
 
-> `record_spend` · 61 CCD against a 60 CCD cap
+> `record_spend` · 101 CCD against a 100 CCD cap
 > **Rejected: OverCap**
 > spent counter unmoved
 
@@ -267,5 +267,5 @@ Keep these after slide 12 and jump to one only if asked.
 - **A4. The field.** Four entries do "budget plus a check before paying". See
   [`docs/13-field.md`](13-field.md) for the four places Coin differs and the
   three places others win.
-- **A5. Numbers.** 660 tests, 29 contract integration tests against the real
+- **A5. Numbers.** 662 tests, 29 contract integration tests against the real
   Wasm module, 12 entrypoints, no admin key.

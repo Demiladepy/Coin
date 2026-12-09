@@ -32,7 +32,7 @@ Earmark is the most complete entry in the crowded lane, and its mandates live
 in append-only Postgres guarded by database triggers. That is a store the
 operator controls, defended by rules the operator can drop. Coin's cap is in a
 Wasm contract on Concordium, and there is a rejected transaction on CCDScan to
-prove it: 61 CCD against a 60 CCD cap, correct in every other respect,
+prove it: 101 CCD against a 100 CCD cap, correct in every other respect,
 `OverCap`, spent counter unmoved. Nobody else in this field can show a
 *refusal by the chain*.
 

@@ -31,7 +31,7 @@ The rules this script is written to:
   than asserting. The local shop is the only one that produces a 402.
 - Open the console page and press **Clear**, so every beat starts empty.
 - Have a second tab on CCDScan, contract 13270,0, already loaded.
-- Check the clock: the lease on relationship 5 expires 14 December 2026. If you
+- Check the clock: the lease on relationship 7 expires 16 December 2026. If you
   are recording after that, extend it first with the renewer.
 
 ---
@@ -59,8 +59,8 @@ The rules this script is written to:
 
 Let the JSON land. Point at three numbers.
 
-> "Sixty CCD a month. Thirty-six spent. Twenty-four left. A lease that expires
-> on the fourteenth.
+> "One hundred CCD a month. Thirty-six spent. Sixty-four left. A lease that expires
+> on the sixteenth.
 >
 > That is not this server's opinion. It was read from a contract on Concordium
 > on this request. The shop holds no key and cannot change any of it."
@@ -107,7 +107,7 @@ somewhere: say it over beat 2.
 
 Stop talking. Let them read `wouldFit: false`.
 
-> "Five hundred CCD against twenty-four left. Refused.
+> "Five hundred CCD against sixty-four left. Refused.
 >
 > And the refusal is not a rule this server invented. The contract has already
 > rejected a transaction for exactly this. Correct sender, correct asset,
@@ -202,7 +202,7 @@ Do not put this in the video. Have it ready.
 **"Has a real x402 payment moved the cap?"**
 
 > Not in one transaction, no. The cap has been debited twice by `record_spend`
-> on testnet, and a 61 CCD spend was refused on chain with `OverCap`. The live
+> on testnet, and a 101 CCD spend was refused on chain with `OverCap`. The live
 > x402 path currently stops at rule 10.6: Concordium's Agent Registry routes
 > our agent's payments to the owner account, our relationship authorises the
 > agent account, and the shop refuses when those two disagree. `setAgentWallet`

@@ -13,6 +13,7 @@
  * rather than a configuration file.
  */
 
+import { execFile } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { resolve, dirname } from "node:path";
@@ -88,6 +89,46 @@ const terms = readTerms(resolve(REPO, "docs/terms.json"));
 // nothing is lost by letting the secret die with the process.
 const secret = randomBytes(32).toString("hex");
 
+/**
+ * The demo's one button that spends money.
+ *
+ * It shells out to `scripts/live-pay.mjs` rather than reimplementing it,
+ * because a demo that runs a *different* code path from the one the README
+ * tells a judge to run is a demo that can pass while the real path is broken.
+ * That is finding 31, and it cost a day. The script is the only payer.
+ *
+ * Offered only where settlement is configured. The public deployment holds no
+ * key, so there is nothing to mount and its console shows no such button.
+ */
+function payHandler(): ((req: unknown, res: ExpressLikeResponse) => void) | undefined {
+  if (!planSettlement(process.env).ready) return undefined;
+  return (_req, res) => {
+    execFile(
+      process.execPath,
+      [resolve(REPO, "scripts/live-pay.mjs")],
+      { cwd: REPO, timeout: 240_000, maxBuffer: 1024 * 1024 },
+      (error, stdout, stderr) => {
+        const text = `${stdout}${stderr}`.trim();
+        res
+          .status(error === null ? 200 : 502)
+          .type("text/plain")
+          .send(
+            text === ""
+              ? "the payer produced no output, which should not happen"
+              : text,
+          );
+      },
+    );
+  };
+}
+
+/** The slice of Express's response this file actually uses. */
+interface ExpressLikeResponse {
+  status(code: number): ExpressLikeResponse;
+  type(value: string): ExpressLikeResponse;
+  send(body: string): unknown;
+}
+
 const app = createLiveApp({
   contract,
   terms,
@@ -96,6 +137,7 @@ const app = createLiveApp({
   tx: txTable(),
   ...(process.env["CONCORDIUM_GRPC"] === undefined ? {} : { grpc: process.env["CONCORDIUM_GRPC"] }),
   ...(process.env["COIN_NETWORK"] === undefined ? {} : { network: process.env["COIN_NETWORK"] }),
+  ...(payHandler() === undefined ? {} : { payHandler: payHandler() as never }),
 });
 
 const port = Number(process.env["WINE_SHOP_PORT"] ?? 4021);

@@ -56,7 +56,7 @@ export interface ShopIdentity {
    * prices are. Dev mode's asset is a two-decimal EURR, so the scale is 1.
    * Live mode is denominated in CCD, which has six, so a EUR 18.00 bottle has
    * to become 18_000_000 micro-CCD or every price would read as a rounding
-   * error against a 60 CCD cap — and the cellar lot, the item whose whole job
+   * error against a 100 CCD cap — and the cellar lot, the item whose whole job
    * is to exceed the cap, would sit comfortably inside it.
    *
    * Carried on the identity rather than baked into the catalogue so the same

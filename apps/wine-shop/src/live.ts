@@ -23,7 +23,7 @@ import { formatAmount } from "@coin/authority";
 import type { CoinAuthorityDeps, RelationshipStatus, SpendRecord, SpendRecorder } from "@coin/authority";
 import type { CoinTerms } from "@coin/policy";
 import { HostedAgentRegistry, agentActiveCheck, registryNetworkOf } from "@coin/registry";
-import type { Express } from "express";
+import type { Express, RequestHandler } from "express";
 import { DecisionLog, coinGuard, issueActionToken } from "@coin/shop";
 import { InMemoryStore, ReceiptBook, receiptKeyFromSeed, signerFromPem } from "@coin/receipts";
 import { createApp } from "./app.js";
@@ -49,6 +49,11 @@ export interface LiveConfig {
   readonly relationshipId?: string;
   /** Transaction hashes from docs/LIVE.json, for the landing page's proof links. */
   readonly tx?: Readonly<Record<string, string>>;
+  /**
+   * Runs one whole x402 payment and reports what the cap did, for the demo's
+   * one button that spends money. Only a shop holding a key can supply it.
+   */
+  readonly payHandler?: RequestHandler;
   /** `"<host>:<port>"`. Defaults to Concordium's public testnet node. */
   readonly grpc?: string;
   readonly network?: string;
@@ -460,6 +465,7 @@ export function createLiveApp(
     ...(config.tx === undefined ? {} : { tx: config.tx }),
     ...(config.relationshipId === undefined ? {} : { relationshipId: config.relationshipId }),
     settlementRoute: true,
+    ...(config.payHandler === undefined ? {} : { payHandler: config.payHandler }),
     proof: proofReader(world, config),
     extraRoutes: (live) => {
       /**

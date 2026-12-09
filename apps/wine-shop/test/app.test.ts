@@ -730,3 +730,26 @@ describe("the deck page", () => {
     );
   });
 });
+
+describe("the one button that spends money", () => {
+  // The public deployment holds no key, so it cannot settle. Offering a button
+  // that always fails would be worse than offering none: a judge pressing it
+  // learns that the project is broken rather than that this copy is read-only.
+  it("offers no payment button to a shop that cannot sign", async () => {
+    const res = await request(app()).get("/coin/console").expect(200);
+    expect(res.text).not.toContain("/coin/demo-pay");
+  });
+
+  it("offers one to a shop that can, and mounts the route it names", async () => {
+    const payHandler = (_req: unknown, res: { json(body: unknown): unknown }) => {
+      res.json({ ran: true });
+    };
+    const shopWithKey = app({ payHandler: payHandler as never });
+
+    const page = await request(shopWithKey).get("/coin/console").expect(200);
+    expect(page.text).toContain("/coin/demo-pay");
+
+    const ran = await request(shopWithKey).post("/coin/demo-pay").expect(200);
+    expect(ran.body).toEqual({ ran: true });
+  });
+});

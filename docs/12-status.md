@@ -7,7 +7,7 @@ The rule for this file: something is in **Done** only if a stranger can check it
 without me present, and I have watched it pass. Everything else is in **Not
 done** or **Partly done**, however close it feels. "Nearly" is not a state.
 
-Counts: 660 TypeScript tests across 16 projects and 29 contract tests, green on
+Counts: 662 TypeScript tests across 16 projects and 29 contract tests, green on
 [CI](https://github.com/Demiladepy/Coin/actions/workflows/ci.yml), which is how
 you check that line without taking my word for it.
 
@@ -20,13 +20,13 @@ you check that line without taking my word for it.
 | 1 | The relationship contract exists and is deployed | [`13270,0`](https://testnet.ccdscan.io/contracts?dcount=1&dentity=contract&dcontractAddressIndex=13270&dcontractAddressSubIndex=0) on Concordium testnet, 12 entrypoints, embedded schema |
 | 2 | The agent cannot call any entrypoint | `cargo test --test tests` → `agent_key_is_rejected_on_every_entrypoint` |
 | 3 | 29 contract properties, one test each | The CI job named "29 contract tests" |
-| 4 | 660 TypeScript tests, 16 projects, 0 failures | The CI job named "660 TypeScript tests", counts in its log |
+| 4 | 662 TypeScript tests, 16 projects, 0 failures | The CI job named "662 TypeScript tests", counts in its log |
 | 5 | The whole workspace typechecks under `strict` + `exactOptionalPropertyTypes` | Same CI run, `pnpm -r typecheck` step |
-| 6 | A consent anchor written on chain by a verifier | [`575c4c65…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=575c4c655c4d867b0f6a27c8d9138ea9c67ca7b5fd088fd63cf4d610e07052aa) — `REGISTER_DATA`, 77 bytes of CBOR |
-| 7 | A relationship created and accepted on chain, by two parties | Relationship 5: create [`9719cec2…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=9719cec2ffd14dab81df64784466bb617b6ab21cb3d5641a97c43c6ea433c8fd), accept [`f5526f47…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=f5526f4775c6e6362652bd00c5d5a02bf32aacf0ef1abad173b8f5e86891fe1c) |
-| 8 | Real CCD moved from the agent to the shop | [`df0a317d…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=df0a317db5bba403fd77de00d606b40226a86fb6bbae696ada8c76ef825c26b7) — 18 CCD. A **direct transfer**, not an x402 settlement; see Not done #1 |
-| 9 | The spend booked against the cap, bound to the policy hash | [`a13e811a…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=a13e811a264b1f17b2fac2583b8d48f77e25d4b533202c048d8d6a39ba7a260b) |
-| 10 | **The contract refusing a spend over the cap** | [`09505fad…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=09505fad1c6dc341b63ef9e2cdc90a668d053b401873a941e7eaddb84c32fc6a) — `OverCap`, and the counter did not move |
+| 6 | A consent anchor written on chain by a verifier | [`623681b7…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=623681b760285536bd7e4cb2afcf020f177474a7124e84e47e5d033f42371a26) — `REGISTER_DATA`, 77 bytes of CBOR |
+| 7 | A relationship created and accepted on chain, by two parties | Relationship 7: create [`e519ca9a…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=e519ca9ae5d934525498536587ecef348b65a1ed301d263e3454f7f8a6f6497c), accept [`727a4297…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=727a42978051d0f8f992443bc828d378ddcc020dcf5c7a644517044abb769803) |
+| 8 | Real CCD moved from the agent to the shop | [`53fbd1f8…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=53fbd1f820b39fb58ac268ffdb5df26de076f782dddefaff16df269039bbc6c0) — 18 CCD. A **direct transfer**, not an x402 settlement; see Not done #1 |
+| 9 | The spend booked against the cap, bound to the policy hash | [`9f711b37…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=9f711b377058b2aba750f84222423de1c6aea590835265d16504eea6ecd9b916) |
+| 10 | **The contract refusing a spend over the cap** | [`7cf2b237…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=7cf2b2376255ade234edd622c9da4c444f5573bab8e77b84674e5a0b9b2c0b0d) — `OverCap`, and the counter did not move |
 | 11 | A revoke, immediate and terminal, on chain | [`7e017907…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=7e01790703d034ff72dcf48a790d3b24184dcfbeed6156d82c37ba8cdb4fca38) |
 | 12 | A deployed shop that reads the contract on every request, holding no key | `curl https://coin-concordium.vercel.app/coin/live` |
 | 13 | A non-payment action the owner allowed, allowed live | `GET /orders` with a token → `200` and the remaining balance from chain |
@@ -56,7 +56,7 @@ Ordered by how much each one costs the submission.
 **State: a payment settled; the cap did not move, and the reason is correct.**
 
 On 8 December 2026 a real x402 payment went through for the first time: 18 CCD
-on relationship 5, settled on Concordium testnet, transaction
+on relationship 7, settled on Concordium testnet, transaction
 [`a0ab12f1...`](https://ccdexplorer.io/testnet/transaction/a0ab12f1b18b221f6a59ffc089f77f49729055594971dd42f0afb9fd657c2fa2).
 
 It was never blocked on a key. x402's own documentation says anyone can run a
@@ -77,15 +77,35 @@ Running it found three things no test could ([finding 31](01-findings.md)):
 All three are fixed, with tests that would have caught them
 ([`apps/wine-shop/test/payments.test.ts`](../apps/wine-shop/test/payments.test.ts)).
 
-**Where it stands now.** With the tenth rule actually running, it refuses the
-payment at sub-rule 10.6: the CIS-8004 registry routes this agent's payments to
-the *owner* account, not the agent's. That is the check working — owner and
-agent are different parties and the registry said they were the same one.
+**Where it stands now: closed.** For a day the tenth rule refused the payment
+at sub-rule 10.6, because the CIS-8004 registry routed this agent's payments to
+the *owner* account rather than the agent's. That was the check working, and
+the fix was one owner-signed `setAgentWallet` whose proof the contract kept
+rejecting with `-7212`.
 
-**Blocked on:** one owner-signed transaction. The `setAgentWallet` message
-layout, which [finding 28](01-findings.md) recorded as undocumented, is
-published now ([finding 32](01-findings.md)), and
-[`scripts/set-agent-wallet.mjs`](../scripts/set-agent-wallet.mjs) builds it:
+The proof was never wrong. The envelope was, in two ways at once
+([finding 35](01-findings.md)): the signature is plain Ed25519 over the raw 162
+bytes rather than over `SHA256(address || zeros || message)`, and the contract
+parses the `signature` field as a serialised `AccountSignatures` map rather
+than a bare signature, so a single-key account has to send 69 bytes —
+`01 00 01 00 00` and then the 64. Both corrections came from Piotr Wojcik at
+Concordium on 9 December 2026.
+
+With that sent
+([`b36a8156…`](https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=b36a8156047ac483830bd37897befa277cd5fba426be4f9f98f39498b483f87c)),
+`agentWallet` for token 1829 is the agent account and the whole loop runs:
+
+```powershell
+node scripts/live-pay.mjs
+#   relationship 7 before   remaining 100.000000   settled_count 0
+#   402 -- 18000000 CCD to the shop
+#   200 -- {"ordered":"wine-rioja-2021", ...}
+#   relationship 7 after    remaining  82.000000   settled_count 1
+#   Money moved, and the contract knows it did.
+```
+
+[`scripts/set-agent-wallet.mjs`](../scripts/set-agent-wallet.mjs) builds the
+proof and documents the layout:
 
 ```powershell
 node scripts/set-agent-wallet.mjs           # dry run, prints what it would send
@@ -239,7 +259,7 @@ list row truncates the shop domain and the relationship id.
 ## What the scores actually were, and why
 
 A hostile judge pass was run on 7 December against **this** build — it saw
-relationship 5, the live `/coin/live`, the self-check feed and the current
+relationship 7, the live `/coin/live`, the self-check feed and the current
 README. Not an earlier one.
 
 | criterion | score | moved since? |
