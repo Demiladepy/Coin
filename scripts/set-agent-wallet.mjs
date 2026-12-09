@@ -37,7 +37,7 @@
 // The transaction itself is sent by the OWNER, because the contract rejects
 // anyone who is not the CIS-2 owner. So both keys are needed: the owner's to
 // send, the agent's to sign the proof. Neither is printed.
-import { createHash, createPrivateKey, sign as edSign } from "node:crypto";
+import { createPrivateKey, sign as edSign } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
@@ -153,21 +153,36 @@ const pkcs8 = Buffer.concat([
   Buffer.from("302e020100300506032b657004220420", "hex"),
   Buffer.from(agent.signKey, "hex"),
 ]);
-// Concordium account signatures are not over the message. The host function
-// a contract uses to check one (`check_account_signature`, the same primitive
-// CIS-3 `permit` is built on) verifies Ed25519 over
-//   SHA256( account_address || eight zero bytes || message )
-// so that a signature produced for a contract can never be replayed as an
-// account transaction signature, whose sign hash is computed differently.
-// Signing the 162 bytes directly gives a well-formed signature that the
-// registry rejects with InvalidAgentWalletProof (-7212), which reads exactly
-// like a wrong key.
-const prehash = createHash("sha256")
-  .update(Buffer.from(AccountAddress.toBuffer(AccountAddress.fromBase58(agent.address))))
-  .update(Buffer.alloc(8))
-  .update(message)
-  .digest();
-const signature = edSign(null, prehash, createPrivateKey({ key: pkcs8, format: "der", type: "pkcs8" }));
+// Two things here looked like a wrong key and were not. Piotr Wojcik at
+// Concordium walked us through both on 9 December 2026.
+//
+// 1. The signature is plain Ed25519 over the raw 162 bytes. No prehash. The
+//    SHA256(address || eight zeros || message) form is the BROWSER WALLET's
+//    `signMessage` convention, and this contract does not use it.
+//
+// 2. The contract parses the `signature` field as a serialised Concordium
+//    `AccountSignatures` map, not as a bare signature. The schema's
+//    u32-length-prefixed byte list is only the outer `Vec<u8>`; inside it must
+//    be the map. For an ordinary single-key account that is 69 bytes:
+//
+//      01 00  01 00  00  || <64-byte signature>
+//      ^^     ^^     ^^
+//      |      |      Ed25519
+//      |      one key, at index 0
+//      one credential, at index 0
+//
+// Bare 64 bytes fail to parse as that map, and the contract reports that as
+// InvalidAgentWalletProof (-7212), which reads exactly like a bad key and sent
+// us hunting the signature instead of the envelope.
+const bare = edSign(null, message, createPrivateKey({ key: pkcs8, format: "der", type: "pkcs8" }));
+if (bare.length !== 64) throw new Error(`Ed25519 gave ${bare.length} bytes, not 64`);
+const signature = Buffer.concat([
+  Buffer.from([0x01, 0x00, 0x01, 0x00, 0x00]),
+  bare,
+]);
+if (signature.length !== 69) {
+  throw new Error(`the wrapped signature is ${signature.length} bytes; a single-key account needs 69`);
+}
 
 console.log(`
 registry        ${regIndex},${regSub}
@@ -177,7 +192,8 @@ new wallet      ${agent.address}
 current wallet  ${currentWallet ?? "(none)"}
 nonce           ${nonce}
 deadline        ${new Date(Number(deadlineMs)).toISOString()}
-message         162 bytes, signed by the new wallet
+message         162 bytes, signed raw by the new wallet
+signature       69 bytes, AccountSignatures map around the 64
 `);
 
 if (currentWallet === agent.address) {
