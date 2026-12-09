@@ -1,10 +1,12 @@
 <!DOCTYPE html>
 <!--
-  The last fifteen seconds, while the closing line is still being spoken.
+  The closing sequence, while the voiceover is still finishing.
 
-  One claim, the four numbers behind it, and the two addresses a judge needs.
-  `video/make.py` renders it and pushes in very slowly, so it moves without
-  asking anyone to read it twice.
+  Rendered four times with ?step=1..4 and cross-faded, so the last twenty
+  seconds move instead of sitting still: the claim, then the numbers, then the
+  transaction a viewer can go and look up, then where to find all of it.
+  Nothing animates in CSS, because a screenshot of a CSS animation catches it
+  at whatever frame the renderer happened to be on.
 -->
 <html lang="en">
 <head>
@@ -20,7 +22,7 @@
   body{
     background:var(--ink);color:var(--paper);
     font-family:'Inter',system-ui,sans-serif;
-    padding:108px 130px;position:relative;
+    padding:104px 130px;position:relative;
     display:flex;flex-direction:column;justify-content:space-between;
   }
   .wash{position:absolute;right:-300px;bottom:-400px;width:1180px;height:1180px;
@@ -32,16 +34,25 @@
   .word{font-family:'DM Sans',sans-serif;font-weight:700;font-size:27px;letter-spacing:-0.02em}
   .mid{position:relative;z-index:1}
   .rule{width:62px;height:3px;background:var(--teal);margin-bottom:28px}
-  h1{font-family:'DM Sans',sans-serif;font-weight:700;font-size:78px;line-height:1.05;
+  h1{font-family:'DM Sans',sans-serif;font-weight:700;font-size:76px;line-height:1.05;
     letter-spacing:-0.034em;max-width:20ch}
   h1 em{font-style:normal;color:var(--teal)}
-  .facts{display:flex;gap:74px;margin-top:52px}
-  .f .n{font-family:'DM Sans',sans-serif;font-weight:700;font-size:44px;letter-spacing:-0.03em}
-  .f .l{font-size:16px;color:var(--fog);margin-top:7px;letter-spacing:0.01em}
+  .facts{display:flex;gap:74px;margin-top:48px;opacity:0}
+  .f .n{font-family:'DM Sans',sans-serif;font-weight:700;font-size:42px;letter-spacing:-0.03em}
+  .f .l{font-size:16px;color:var(--fog);margin-top:7px}
+  .proof{margin-top:44px;opacity:0;border-left:2px solid var(--teal);padding-left:22px}
+  .proof .k{font-size:15px;color:var(--fog);letter-spacing:0.06em;text-transform:uppercase;
+    font-weight:500}
+  .proof .v{font-family:'JetBrains Mono',monospace;font-size:17px;margin-top:9px;
+    word-break:break-all;max-width:56ch;line-height:1.5}
   .foot{display:flex;align-items:flex-end;justify-content:space-between;
-    position:relative;z-index:1;font-size:19px}
+    position:relative;z-index:1;font-size:20px;opacity:0}
   .foot .url{font-weight:600}
   .foot .repo{color:var(--fog);font-family:'JetBrains Mono',monospace;font-size:16px}
+
+  body.s2 .facts{opacity:1}
+  body.s3 .facts{opacity:1} body.s3 .proof{opacity:1}
+  body.s4 .facts{opacity:1} body.s4 .proof{opacity:1} body.s4 .foot{opacity:1}
 </style>
 </head>
 <body>
@@ -56,10 +67,18 @@
       <div class="f"><div class="n">0</div><div class="l">keys the shop holds</div></div>
       <div class="f"><div class="n">0</div><div class="l">lines the agent changes</div></div>
     </div>
+    <div class="proof">
+      <div class="k">The payment you just watched, on Concordium testnet</div>
+      <div class="v">29819718371b8d27c60e9c5d65cb1130d2f6b43dc0c2915f69dd40a32a499f8e</div>
+    </div>
   </div>
   <div class="foot">
     <div class="url">coin-concordium.vercel.app</div>
-    <div class="repo">contract 13270,0 &middot; Concordium testnet</div>
+    <div class="repo">github.com/Demiladepy/Coin &middot; contract 13270,0</div>
   </div>
+<script>
+  var step = new URLSearchParams(location.search).get('step') || '4';
+  document.body.className = 's' + step;
+</script>
 </body>
 </html>

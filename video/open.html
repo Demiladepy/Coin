@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<!--
+  The first seconds, before the screen recording starts.
+
+  Rendered four times with ?step=1..4 and cross-faded, so the claim arrives a
+  line at a time rather than as a wall of type. `video/make.py` does the
+  rendering; nothing here animates by itself, because a screenshot of a CSS
+  animation catches it at whatever frame the renderer happened to be on.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Coin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+  :root{ --teal:#019d91; --ink:#09090b; --paper:#ffffff; --fog:#9f9fa9; }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:1920px;height:1080px;overflow:hidden}
+  body{background:var(--ink);color:var(--paper);font-family:'Inter',system-ui,sans-serif;
+    padding:150px 130px;position:relative;display:flex;flex-direction:column;justify-content:center}
+  .wash{position:absolute;left:-320px;top:-380px;width:1150px;height:1150px;border-radius:50%;
+    pointer-events:none;
+    background:radial-gradient(circle,rgba(1,157,145,0.24) 0%,rgba(1,157,145,0) 66%)}
+  .mark{position:absolute;left:130px;top:52px;display:flex;align-items:center;gap:13px}
+  .mark i{width:26px;height:26px;border-radius:8px;background:var(--teal);
+    box-shadow:0 0 0 6px rgba(1,157,145,0.15);display:block}
+  .mark b{font-family:'DM Sans',sans-serif;font-weight:700;font-size:27px;letter-spacing:-0.02em}
+  .rule{width:0;height:3px;background:var(--teal);margin-bottom:34px;transition:none}
+  h1{font-family:'DM Sans',sans-serif;font-weight:700;font-size:86px;line-height:1.06;
+    letter-spacing:-0.035em;max-width:21ch}
+  h1 .b{opacity:0}
+  h1 em{font-style:normal;color:var(--teal)}
+  .sub{margin-top:40px;font-size:24px;color:var(--fog);max-width:52ch;line-height:1.5;opacity:0}
+  .where{position:absolute;left:130px;bottom:104px;font-family:'JetBrains Mono',monospace;
+    font-size:16px;color:var(--fog);opacity:0}
+
+  /* Each step turns one more thing on. Nothing fades in CSS: the cut does it. */
+  body.s1 .rule{width:0}
+  body.s2 .rule{width:62px}
+  body.s3 .rule{width:62px} body.s3 h1 .b{opacity:1}
+  body.s4 .rule{width:62px} body.s4 h1 .b{opacity:1}
+  body.s4 .sub{opacity:1} body.s4 .where{opacity:1}
+</style>
+</head>
+<body>
+  <div class="wash"></div>
+  <div class="mark"><i></i><b>Coin</b></div>
+  <div class="rule"></div>
+  <h1>x402 checks nine rules.<br><span class="b">Coin adds the <em>tenth</em>.</span></h1>
+  <p class="sub">Standing, scoped, revocable authority for AI agents, enforced by a
+    contract the agent cannot reach.</p>
+  <div class="where">Concordium testnet &middot; contract 13270,0</div>
+<script>
+  var step = new URLSearchParams(location.search).get('step') || '4';
+  document.body.className = 's' + step;
+</script>
+</body>
+</html>
