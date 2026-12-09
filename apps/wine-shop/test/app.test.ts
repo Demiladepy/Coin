@@ -16,6 +16,10 @@ import {
 } from "@coin/receipts";
 import { issueActionToken } from "@coin/shop";
 import { createApp } from "../src/app.js";
+import { termsReloader } from "../src/live.js";
+import { mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { CATALOGUE, buildPaymentOption, findItem } from "../src/catalogue.js";
 
 const OWNER = "2wkBET2rRgE8pahuaczxKbmv7ciehqsne57F9gtzf1PVdr2VP3";
@@ -753,3 +757,38 @@ describe("the one button that spends money", () => {
     expect(ran.body).toEqual({ ran: true });
   });
 });
+
+describe("the terms document, while the process is running", () => {
+  // The recording this test exists for. The shop was started, then
+  // `scripts/anchor-consent.mjs` replaced the relationship and rewrote
+  // docs/terms.json, and the running process went on reproducing a policy
+  // hash the chain had stopped committing to. Every beat refused with
+  // `policy_hash_mismatch`, correctly, which is the worst way to be right.
+  it("is re-read when the file under it changes", () => {
+    const dir = mkdtempSync(join(tmpdir(), "coin-terms-"));
+    const path = join(dir, "terms.json");
+    writeFileSync(path, JSON.stringify({ shop: { domain: "first.example" } }));
+    const current = termsReloader(path);
+    expect((current() as unknown as { shop: { domain: string } }).shop.domain).toBe("first.example");
+    expect((current() as unknown as { shop: { domain: string } }).shop.domain).toBe("first.example");
+
+    writeFileSync(path, JSON.stringify({ shop: { domain: "second.example" } }));
+    // mtime resolution is coarse enough on some filesystems to make a write
+    // inside the same second invisible. Move it by hand rather than racing.
+    const later = new Date(Date.now() + 4000);
+    utimesSync(path, later, later);
+    expect((current() as unknown as { shop: { domain: string } }).shop.domain).toBe("second.example");
+    rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+describe("the owner's dashboard, from a shop running on a laptop", () => {
+  // Vercel rewrites /owner to the built single-page app. A shop started with
+  // `node dist/live-main.js` has no such rewrite, so the footer link that
+  // works in production answered "no such route" in a demo recording.
+  it("sends the reader to the deployed one rather than nowhere", async () => {
+    const res = await request(app()).get("/owner").expect(302);
+    expect(res.headers["location"]).toBe("https://coin-concordium.vercel.app/owner");
+  });
+});
+

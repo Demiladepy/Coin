@@ -1,0 +1,3 @@
+file 'C:/Users/User/Desktop/coin/video/build/voice0.wav'
+file 'C:/Users/User/Desktop/coin/video/build/voice1.wav'
+file 'C:/Users/User/Desktop/coin/video/build/voice2.wav'

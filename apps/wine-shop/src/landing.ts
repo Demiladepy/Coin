@@ -137,6 +137,7 @@ export function renderLandingPage(m: LandingModel): string {
       <a href="#how">How it works</a>
       <a href="#surfaces">The three surfaces</a>
       <a href="#proof">Proof</a>
+      <a href="/roadmap">Roadmap</a>
       <a href="${REPO}">Source</a>
     </nav>
     <a class="btn btn--primary" href="/coin/console">Run the demo</a>

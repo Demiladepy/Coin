@@ -15,7 +15,7 @@
  * a payment it already decided to allow, and says so. See `docs/01-findings.md`.
  */
 
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { ConcordiumGRPCNodeClient, credentials } from "@concordium/web-sdk/nodejs";
 import { ContractAddress } from "@concordium/web-sdk";
 import { CoinContractClient, loadSigner, moduleSchemaBytes } from "@coin/contract-client";
@@ -61,6 +61,13 @@ export interface LiveConfig {
   readonly genesis?: string;
   /** The terms document the owner signed. Must hash to the chain's policy. */
   readonly terms: CoinTerms;
+  /**
+   * Where `terms` was read from, so the shop can notice it changing.
+   *
+   * Optional: the tests build terms in memory and have no file. Without it
+   * the shop behaves as it always did and holds the boot-time document.
+   */
+  readonly termsPath?: string;
 }
 
 export function parseContract(text: string): ContractAddress.Type {
@@ -74,6 +81,34 @@ export function parseContract(text: string): ContractAddress.Type {
 /** Read the terms the chain committed to. Shipped for the demo; see docs/terms.json. */
 export function readTerms(path: string): CoinTerms {
   return JSON.parse(readFileSync(path, "utf8")) as CoinTerms;
+}
+
+/**
+ * The terms document as it is on disk *now*, not as it was at boot.
+ *
+ * This cost a whole recording take. `scripts/anchor-consent.mjs` revokes the
+ * old relationship, creates a new one, and rewrites `docs/terms.json` with the
+ * new policy. A shop process started before that still held the previous
+ * document in memory, so it reproduced a policy hash the chain no longer
+ * committed to and refused every action with `policy_hash_mismatch` — the
+ * shop's copy of the terms really did not match the terms on chain, and the
+ * guard was right to say so. The bug was that the shop had no way to notice
+ * the file under it had changed.
+ *
+ * Stat per call, parse only when the file moved. The guard reads terms once
+ * per request, so this is one `stat` per request and nothing else.
+ */
+export function termsReloader(path: string): () => CoinTerms {
+  let at = -1;
+  let held: CoinTerms | null = null;
+  return () => {
+    const stamp = statSync(path).mtimeMs;
+    if (held === null || stamp !== at) {
+      held = readTerms(path);
+      at = stamp;
+    }
+    return held;
+  };
 }
 
 /** CCDScan's permalink for a contract, so a reader can leave the page here. */
@@ -140,6 +175,8 @@ export function proofOf(
 }
 
 export function liveWorld(config: LiveConfig) {
+  const currentTerms =
+    config.termsPath === undefined ? () => config.terms : termsReloader(config.termsPath);
   const [host, port] = (config.grpc ?? "grpc.testnet.concordium.com:20000").split(":");
   const grpc = new ConcordiumGRPCNodeClient(host ?? "", Number(port ?? 20000), credentials.createSsl());
   const client = new CoinContractClient({
@@ -185,7 +222,7 @@ export function liveWorld(config: LiveConfig) {
     },
     isAgentActive: registryCheck,
     async loadTerms(): Promise<CoinTerms> {
-      return config.terms;
+      return currentTerms();
     },
   };
 

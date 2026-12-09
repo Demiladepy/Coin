@@ -19,6 +19,7 @@ import { randomBytes } from "node:crypto";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createLiveApp, readTerms } from "./live.js";
+import { policyHash } from "@coin/policy";
 import { planSettlement } from "./settlement.js";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -83,7 +84,8 @@ function contractAddress(): string {
 }
 
 const contract = contractAddress();
-const terms = readTerms(resolve(REPO, "docs/terms.json"));
+const termsPath = resolve(REPO, "docs/terms.json");
+const terms = readTerms(termsPath);
 // Ephemeral, and per process. An action token is a receipt for a lease the
 // chain already granted, and the guard re-reads the chain on every request, so
 // nothing is lost by letting the secret die with the process.
@@ -132,6 +134,7 @@ interface ExpressLikeResponse {
 const app = createLiveApp({
   contract,
   terms,
+  termsPath,
   secret,
   ...(relationshipId() === undefined ? {} : { relationshipId: relationshipId() as string }),
   tx: txTable(),
@@ -163,4 +166,29 @@ app.listen(port, () => {
   console.log(`  Then the action it allows      curl -H "authorization: Bearer <token>" ${base}/orders`);
   console.log(`  And the one it forbids         curl -X POST -H "authorization: Bearer <token>" ${base}/orders/ord_1/address`);
   console.log(`\n  Watch ${base}/ while you run those.\n`);
+
+  // Ask our own front door what the chain says, and compare it with the
+  // document we just read. If the two disagree, every beat in the demo
+  // refuses with `policy_hash_mismatch` and the refusal is correct, which
+  // makes it the most confusing failure available: the guard looks broken
+  // while it is in fact doing its job. It has cost a recording take once.
+  // Now the process says so in its first second.
+  void (async () => {
+    try {
+      const response = await fetch(`${base}/coin/live`);
+      const body = (await response.json()) as { relationship?: { policyHash?: string } };
+      const onChain = body.relationship?.policyHash;
+      const ours = policyHash(readTerms(termsPath));
+      if (onChain === undefined || onChain === ours) return;
+      console.log(`[coin] STOP. docs/terms.json does not hash to the policy on chain.`);
+      console.log(`[coin]   this file  ${ours}`);
+      console.log(`[coin]   the chain  ${onChain}`);
+      console.log(`[coin]   Every action will refuse with policy_hash_mismatch, correctly.`);
+      console.log(`[coin]   Usually the relationship was replaced after this file was read.`);
+      console.log(`[coin]   Restart this process, or run scripts/anchor-consent.mjs again.\n`);
+    } catch {
+      // The page's own strip already reports an unreachable node. This check
+      // is a convenience and must never be why the shop fails to start.
+    }
+  })();
 });

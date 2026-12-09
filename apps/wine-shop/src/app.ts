@@ -10,6 +10,7 @@ import { CATALOGUE, type ShopIdentity, buildPaymentOption, findItem, priceOf } f
 import { renderConsolePage } from "./console.js";
 import { renderLandingPage } from "./landing.js";
 import { renderDeckPage } from "./deck-page.js";
+import { renderRoadmapPage } from "./roadmap-page.js";
 import { decisionsPayload, renderShopPage } from "./page.js";
 import type { ProofSnapshot } from "./page.js";
 import { planSettlement } from "./settlement.js";
@@ -674,6 +675,22 @@ export function createApp(config: WineShopConfig): Express {
   });
 
   config.extraRoutes?.(app);
+
+  // The owner's dashboard is a separate single-page app, built into
+  // `public/owner` and served by Vercel's rewrites. A shop running on a
+  // laptop has no such rewrite, so the footer link that works in production
+  // answered "no such route" in a demo recording. Send the reader to the
+  // deployed dashboard instead of nowhere: it reads the same contract.
+  // Where this is and where it goes, with the finished half linked to a
+  // public explorer. It is a route rather than a section of the landing page
+  // because a roadmap is the one thing a judge wants to open on its own.
+  app.get("/roadmap", (_req: Request, res: Response) => {
+    res.type("html").send(renderRoadmapPage());
+  });
+
+  app.get("/owner", (_req: Request, res: Response) => {
+    res.redirect(302, "https://coin-concordium.vercel.app/owner");
+  });
 
   app.use((_req: Request, res: Response) => {
     res.status(404).json({ error: "no such route" });

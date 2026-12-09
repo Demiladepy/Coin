@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<!--
+  The stage the screen recording sits on.
+
+  The capture itself is 1280 by 594, which is neither 16:9 nor large enough to
+  fill a judge's screen. Rather than stretch it, the edit puts it in a card on
+  this plate at 1920 by 1080, which leaves a band under the video for one line
+  of caption and a band above it for the mark. `video/make.py` renders this
+  file with headless Edge and composites everything else on top of it.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Coin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{ --teal:#019d91; --ink:#09090b; --paper:#ffffff; --fog:#9f9fa9; }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:1920px;height:1080px;overflow:hidden}
+  body{
+    background:var(--ink);
+    color:var(--paper);
+    font-family:'Inter',system-ui,sans-serif;
+    position:relative;
+  }
+  /* Two washes, both well away from the card, so the plate reads as a lit
+     room rather than a black rectangle. */
+  .wash{position:absolute;border-radius:50%;pointer-events:none}
+  .wash.a{left:-340px;top:-420px;width:1100px;height:1100px;
+    background:radial-gradient(circle,rgba(1,157,145,0.26) 0%,rgba(1,157,145,0) 66%)}
+  .wash.b{right:-380px;bottom:-460px;width:1200px;height:1200px;
+    background:radial-gradient(circle,rgba(1,157,145,0.22) 0%,rgba(1,157,145,0) 68%)}
+  .top{position:absolute;left:130px;top:52px;display:flex;align-items:center;gap:13px}
+  .mark{width:26px;height:26px;border-radius:8px;background:var(--teal);
+    box-shadow:0 0 0 6px rgba(1,157,145,0.15)}
+  .word{font-family:'DM Sans',sans-serif;font-weight:700;font-size:27px;letter-spacing:-0.02em}
+  .where{position:absolute;right:130px;top:60px;font-size:16px;color:var(--fog);font-weight:500}
+  .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--teal);
+    margin-inline-end:9px;vertical-align:1px}
+  /* The seat the video sits in: a hairline and a shadow, nothing more. */
+  .seat{position:absolute;left:130px;top:154px;width:1660px;height:771px;
+    border-radius:16px;border:1px solid rgba(255,255,255,0.09);
+    box-shadow:0 44px 120px rgba(0,0,0,0.62)}
+</style>
+</head>
+<body>
+  <div class="wash a"></div><div class="wash b"></div>
+  <div class="top"><div class="mark"></div><div class="word">Coin</div></div>
+  <div class="where"><span class="dot"></span>Concordium testnet &middot; contract 13270,0</div>
+  <div class="seat"></div>
+</body>
+</html>

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<!--
+  The last fifteen seconds, while the closing line is still being spoken.
+
+  One claim, the four numbers behind it, and the two addresses a judge needs.
+  `video/make.py` renders it and pushes in very slowly, so it moves without
+  asking anyone to read it twice.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Coin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+  :root{ --teal:#019d91; --ink:#09090b; --paper:#ffffff; --fog:#9f9fa9; }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:1920px;height:1080px;overflow:hidden}
+  body{
+    background:var(--ink);color:var(--paper);
+    font-family:'Inter',system-ui,sans-serif;
+    padding:108px 130px;position:relative;
+    display:flex;flex-direction:column;justify-content:space-between;
+  }
+  .wash{position:absolute;right:-300px;bottom:-400px;width:1180px;height:1180px;
+    border-radius:50%;pointer-events:none;
+    background:radial-gradient(circle,rgba(1,157,145,0.30) 0%,rgba(1,157,145,0) 68%)}
+  .top{display:flex;align-items:center;gap:13px;position:relative;z-index:1}
+  .mark{width:26px;height:26px;border-radius:8px;background:var(--teal);
+    box-shadow:0 0 0 6px rgba(1,157,145,0.15)}
+  .word{font-family:'DM Sans',sans-serif;font-weight:700;font-size:27px;letter-spacing:-0.02em}
+  .mid{position:relative;z-index:1}
+  .rule{width:62px;height:3px;background:var(--teal);margin-bottom:28px}
+  h1{font-family:'DM Sans',sans-serif;font-weight:700;font-size:78px;line-height:1.05;
+    letter-spacing:-0.034em;max-width:20ch}
+  h1 em{font-style:normal;color:var(--teal)}
+  .facts{display:flex;gap:74px;margin-top:52px}
+  .f .n{font-family:'DM Sans',sans-serif;font-weight:700;font-size:44px;letter-spacing:-0.03em}
+  .f .l{font-size:16px;color:var(--fog);margin-top:7px;letter-spacing:0.01em}
+  .foot{display:flex;align-items:flex-end;justify-content:space-between;
+    position:relative;z-index:1;font-size:19px}
+  .foot .url{font-weight:600}
+  .foot .repo{color:var(--fog);font-family:'JetBrains Mono',monospace;font-size:16px}
+</style>
+</head>
+<body>
+  <div class="wash"></div>
+  <div class="top"><div class="mark"></div><div class="word">Coin</div></div>
+  <div class="mid">
+    <div class="rule"></div>
+    <h1>x402 checks nine rules.<br>Coin adds the <em>tenth</em>.</h1>
+    <div class="facts">
+      <div class="f"><div class="n">100 CCD</div><div class="l">cap, enforced on chain</div></div>
+      <div class="f"><div class="n">10</div><div class="l">rules, the tenth is ours</div></div>
+      <div class="f"><div class="n">0</div><div class="l">keys the shop holds</div></div>
+      <div class="f"><div class="n">0</div><div class="l">lines the agent changes</div></div>
+    </div>
+  </div>
+  <div class="foot">
+    <div class="url">coin-concordium.vercel.app</div>
+    <div class="repo">contract 13270,0 &middot; Concordium testnet</div>
+  </div>
+</body>
+</html>

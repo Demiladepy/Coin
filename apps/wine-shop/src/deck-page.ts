@@ -68,6 +68,7 @@ export function renderDeckPage(): string {
     <a class="logo" href="/"><span class="logo__mark"></span>Coin</a>
     <nav class="nav__links">
       <a href="/">The front door</a>
+      <a href="/roadmap">Roadmap</a>
       <a href="/coin/console">The demo</a>
       <a href="${REPO}">Source</a>
     </nav>
