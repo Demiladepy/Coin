@@ -30,3 +30,8 @@ coin-keys/
 # generated-but-ignored function is simply absent on a build triggered by a
 # git push -- which is the path a judge's URL actually depends on. The build
 # regenerates both, so a stale commit cannot ship.
+
+# The cut video and everything the cut is made from. The recording and the
+# voice tracks live outside the tree, and the finished file goes to YouTube.
+video/build/
+video/*.mp4
