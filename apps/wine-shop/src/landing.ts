@@ -126,7 +126,7 @@ export function renderLandingPage(m: LandingModel): string {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Inter:wght@400;500&display=swap" rel="stylesheet">
-<style>${CSS}</style>
+<style>${CSS_SHARED}</style>
 </head>
 <body>
 
@@ -451,7 +451,11 @@ const SCRIPT = `
 })();
 `;
 
-const CSS = `
+/**
+ * The shared sheet. `/deck` imports it so the two pages are one system rather
+ * than two pages that happen to resemble each other.
+ */
+export const CSS_SHARED = `
 *,*::before,*::after{box-sizing:border-box}
 :root{
   --teal:#019d91;--teal-ink:#017a71;

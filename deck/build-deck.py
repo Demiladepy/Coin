@@ -216,7 +216,7 @@ def s02_title(p):
     # the room to wait, and these are the four a judge would check first.
     marks = [
         ("13270,0", "contract, live on testnet"),
-        ("658", "tests"),
+        ("660", "tests"),
         ("0", "admin keys, forks, or money held"),
         ("10", "rules, nine of them not ours"),
     ]
@@ -621,7 +621,7 @@ def s12_roadmap(p):
     label(s, "Roadmap  ·  testnet to mainnet")
     stages = [
         ("TODAY  ·  TESTNET", TEAL,
-         "Contract 13270,0 live. Real consent anchor, real spends booked, an over-cap spend refused on chain, a lease renewed by a renewal key. 658 tests."),
+         "Contract 13270,0 live. Real consent anchor, real spends booked, an over-cap spend refused on chain, a lease renewed by a renewal key. 660 tests."),
         ("NEXT  ·  THE THREE GAPS", WHITE,
          "One transaction carrying an x402 settlement and a cap debit together. The watcher's registry event subscription. Verifier Service onboarding for a zero-knowledge consent session."),
         ("MAINNET", WHITE,

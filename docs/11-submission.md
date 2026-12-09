@@ -5,6 +5,22 @@ composing in a text box at midnight.
 
 ---
 
+## Fill these in
+
+Three blanks, and only one of them is work. Everything else below is ready to
+paste.
+
+| Blank | Where it goes | Status |
+|---|---|---|
+| **Demo video link** | the form, the README's links table, and the Links section below | not recorded yet. The script is [`docs/10-demo-script.md`](10-demo-script.md) |
+| **Team and contact** | whatever the form asks: name, email, Discord handle, country | yours to type. Nothing in this repository should carry an email address |
+| **Anything the form asks that is not here** | add it to this file first, then paste | so the next edit has one home rather than two |
+
+Everything with a link below has been checked against the deployed site, not
+against what it ought to be.
+
+---
+
 ## One-line pitch
 
 > x402 checks nine rules. Coin adds the tenth: *is this agent allowed to be
@@ -164,8 +180,13 @@ Full version: [`docs/09-mainnet.md`](09-mainnet.md). The paste-sized version:
 
 | | |
 |---|---|
-| Live | https://coin-concordium.vercel.app |
-| The demo, as buttons | https://coin-concordium.vercel.app/coin/console |
+| Live, the front door | https://coin-concordium.vercel.app |
+| **The demo, as buttons** | https://coin-concordium.vercel.app/coin/console |
+| **The deck** | https://coin-concordium.vercel.app/deck |
+| The deck, direct download | https://github.com/Demiladepy/Coin/raw/main/deck/Coin-deck.pptx |
+| The shop's door | https://coin-concordium.vercel.app/shop |
+| The owner's dashboard | https://coin-concordium.vercel.app/owner |
+| The relationship, as JSON | https://coin-concordium.vercel.app/coin/live |
 | Repository | https://github.com/Demiladepy/Coin |
 | Contract | https://testnet.ccdscan.io/contracts?dcount=1&dentity=contract&dcontractAddressIndex=13270&dcontractAddressSubIndex=0 |
 | The refused spend | https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=09505fad1c6dc341b63ef9e2cdc90a668d053b401873a941e7eaddb84c32fc6a |
@@ -174,7 +195,6 @@ Full version: [`docs/09-mainnet.md`](09-mainnet.md). The paste-sized version:
 | Path to mainnet | https://github.com/Demiladepy/Coin/blob/main/docs/09-mainnet.md |
 | How it works, end to end | https://github.com/Demiladepy/Coin/blob/main/docs/14-architecture.md |
 | Demo video | *fill in* |
-| Deck | *fill in* |
 
 ## Questions worth asking Concordium before submitting
 
@@ -204,15 +224,15 @@ Short, specific, and each one unblocks something. Send them together.
 ## The pre-submit checklist
 
 - [ ] Demo video recorded, uploaded, link on the form and in the README
-- [ ] Deck exported, link on the form and in the README
+- [x] Deck built and linked: `/deck` on the site, and the .pptx in the repository at `deck/Coin-deck.pptx`
 - [ ] `node scripts/verify-live.mjs` passes, and the relationship has budget left
 - [ ] `node scripts/check-live-consent.mjs` prints ACCEPTED and three refusals
 - [ ] `node scripts/check-coin-agent.mjs` accepts and refuses three ways
 - [ ] `node scripts/check-receipt.mjs https://coin-concordium.vercel.app` all green
 - [ ] `node scripts/check-settlement.mjs` against
       `https://x402-facilitator.testnet.concordium.com`, zero failures
-- [ ] `/`, `/owner`, `/coin/live` and `/coin/console` all load from a browser
-      with no cache
+- [ ] `/`, `/shop`, `/owner`, `/deck`, `/coin/live` and `/coin/console` all load
+      from a browser with no cache
 - [ ] Press **Run all** on `/coin/console` once, start to finish, and read every
       verdict. That is the demo; if a beat says something the script does not,
       the script is wrong

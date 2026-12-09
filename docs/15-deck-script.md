@@ -267,5 +267,5 @@ Keep these after slide 12 and jump to one only if asked.
 - **A4. The field.** Four entries do "budget plus a check before paying". See
   [`docs/13-field.md`](13-field.md) for the four places Coin differs and the
   three places others win.
-- **A5. Numbers.** 658 tests, 29 contract integration tests against the real
+- **A5. Numbers.** 660 tests, 29 contract integration tests against the real
   Wasm module, 12 entrypoints, no admin key.

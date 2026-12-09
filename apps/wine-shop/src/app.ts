@@ -9,6 +9,7 @@ import { DecisionLog, coinGuard, type MinimalRequest, type MinimalResponse } fro
 import { CATALOGUE, type ShopIdentity, buildPaymentOption, findItem, priceOf } from "./catalogue.js";
 import { renderConsolePage } from "./console.js";
 import { renderLandingPage } from "./landing.js";
+import { renderDeckPage } from "./deck-page.js";
 import { decisionsPayload, renderShopPage } from "./page.js";
 import type { ProofSnapshot } from "./page.js";
 import { planSettlement } from "./settlement.js";
@@ -632,6 +633,14 @@ export function createApp(config: WineShopConfig): Express {
    * against the server being demonstrated. A console hosted anywhere else
    * would be asking the viewer to trust a second server.
    */
+  /**
+   * A link for a submission form: it resolves on Coin's own domain, and offers
+   * the deck both to read now and to keep.
+   */
+  app.get("/deck", (_req, res) => {
+    res.type("html").send(renderDeckPage());
+  });
+
   app.get("/coin/console", (_req, res) => {
     res.type("html").send(
       renderConsolePage({

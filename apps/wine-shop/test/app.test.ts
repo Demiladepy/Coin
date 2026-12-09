@@ -708,3 +708,25 @@ describe("the landing page", () => {
     expect(res.text).toContain("This shop checks the tenth rule.");
   });
 });
+
+/**
+ * `/deck`.
+ *
+ * A link that goes in a submission form has to work on the first click from a
+ * stranger, so these check the two ways out of the page rather than its prose.
+ */
+describe("the deck page", () => {
+  it("offers the deck to read now and to keep", async () => {
+    const res = await request(app()).get("/deck");
+    expect(res.status).toBe(200);
+    expect(res.text).toContain("view.officeapps.live.com");
+    expect(res.text).toContain("/raw/main/deck/Coin-deck.pptx");
+  });
+
+  it("points the viewer at the public copy, url-encoded", async () => {
+    const res = await request(app()).get("/deck");
+    expect(res.text).toContain(
+      encodeURIComponent("https://github.com/Demiladepy/Coin/raw/main/deck/Coin-deck.pptx"),
+    );
+  });
+});
