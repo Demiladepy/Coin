@@ -2,25 +2,25 @@
   "note": "Run `node scripts/check-live-consent.mjs` to verify this against the chain.",
   "network": "testnet",
   "contract": "13270,0",
-  "relationshipId": 5,
-  "anchoredConsentHash": "4916c62b1ef1660c623b11659f975deba68a2a13a22f5cd1624e87017f5cfdaf",
+  "relationshipId": 7,
+  "anchoredConsentHash": "6e4323c0e9c67fd5321e4aa69eb956346bf2742979979289b17a14a14b8f46a8",
   "consent": {
     "version": 1,
-    "statement": "Wine and groceries from vinoteca.example, up to 60 CCD a month. No address changes, no refunds.",
+    "statement": "Wine and groceries from vinoteca.example, up to 100 CCD a month. No address changes, no refunds.",
     "owner": "4keU5xbgWdA6QdTsTBAUPV48cVgFjtmJJf8ujmJb32e2K7Xk6Y",
     "agent": "3buWsU2Sg83ouiiod9v6hhbpmnAGwUBZ7EtcMMeCHLNyJKaxwN",
     "shop": "35P5nr88KTfAhVUatdS9SNVvxcDWibDFD4vLDAbF4rJzS9qybC",
-    "policyHash": "48bf7e01302cc06f92b8d483e6d90552e0a9d6c5c24294d87889b18f84ae3100",
-    "agreedAt": "2026-12-07T14:18:23.866Z",
+    "policyHash": "19e08d8fea8ba90e96b64934cf37516628101a1df7256adf2136030ff5f6e931",
+    "agreedAt": "2026-12-09T11:53:55.778Z",
     "verification": {
-      "anchor": "575c4c655c4d867b0f6a27c8d9138ea9c67ca7b5fd088fd63cf4d610e07052aa",
-      "recordHash": "0339d26eb3418fde3d877801151d5a0bfb8ce0cfb32679560bb74fc926f68e27",
+      "anchor": "623681b760285536bd7e4cb2afcf020f177474a7124e84e47e5d033f42371a26",
+      "recordHash": "985174e5649bcc48f785cc7aed01258ee30aaeb45579998e059e19428e6bf43b",
       "verifier": "35P5nr88KTfAhVUatdS9SNVvxcDWibDFD4vLDAbF4rJzS9qybC"
     }
   },
   "record": {
     "version": 1,
-    "session": "39762ebd31ca62c5405f958cdb76c8d1",
+    "session": "436dbc2221d0427b81569d1cdb34a9c6",
     "subject": "4keU5xbgWdA6QdTsTBAUPV48cVgFjtmJJf8ujmJb32e2K7Xk6Y",
     "verifier": "35P5nr88KTfAhVUatdS9SNVvxcDWibDFD4vLDAbF4rJzS9qybC",
     "network": "ccd:4221332d34e1694168c2a0c0b3fd0f27",
@@ -29,6 +29,6 @@
       "residence:eu",
       "sanctions:clear"
     ],
-    "provedAt": "2026-12-07T14:18:17.191Z"
+    "provedAt": "2026-12-09T11:53:45.297Z"
   }
 }

@@ -193,8 +193,7 @@ console.log(`   lease expires now ${now?.lease_expiry}\n`);
 
 if (!limits) {
   console.log("Lease renewed. Add --limits to also send the two calls this key");
-  console.log("may not make, so their refusals are on a public explorer too.
-");
+  console.log("may not make, so their refusals are on a public explorer too.\n");
   process.exit(renewed.failed ? 1 : 0);
 }
 

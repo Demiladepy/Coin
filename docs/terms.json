@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "salt": "94badf2fdba7c8f98cc468a595ab0f13506b820c3068487f553de1aa046a0e54",
-  "statement": "Wine and groceries from vinoteca.example, up to 60 CCD a month. No address changes, no refunds.",
+  "salt": "1c6c9bef9d9454c334659573ecb8b417dae537d61ac1b2c57fa409d1a436e362",
+  "statement": "Wine and groceries from vinoteca.example, up to 100 CCD a month. No address changes, no refunds.",
   "owner": "4keU5xbgWdA6QdTsTBAUPV48cVgFjtmJJf8ujmJb32e2K7Xk6Y",
   "agent": "3buWsU2Sg83ouiiod9v6hhbpmnAGwUBZ7EtcMMeCHLNyJKaxwN",
   "shop": {
@@ -12,7 +12,7 @@
     "id": "CCD",
     "decimals": 6
   },
-  "cap": "60000000",
+  "cap": "100000000",
   "periodSeconds": 2592000,
   "leaseSeconds": 604800,
   "cedarPolicy": "// The agent may pay, but only for what the owner agreed to buy.\npermit (\n    principal,\n    action == Action::\"pay\",\n    resource\n) when {\n    context has category && (context.category == \"groceries\" || context.category == \"wine\")\n};\n\n// Reading the order history is harmless, so it is allowed outright.\npermit (\n    principal,\n    action == Action::\"viewOrders\",\n    resource\n);\n\n// Changing where the goods go is how a compromised agent steals them. Written\n// as an explicit forbid rather than left to default-deny, so that no later\n// permit can turn it on by accident.\nforbid (\n    principal,\n    action == Action::\"changeAddress\",\n    resource\n);\n\n// Likewise for anything that moves money back out.\nforbid (\n    principal,\n    action in [Action::\"refund\", Action::\"changePaymentMethod\"],\n    resource\n);",

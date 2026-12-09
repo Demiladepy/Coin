@@ -298,7 +298,9 @@ export function renderLandingPage(m: LandingModel): string {
   </p>
   <div class="proofs">
     ${[
-      ["The chain refused an over-cap spend", "61 CCD against a 60 CCD cap. Correct in every other respect. OverCap, and the spent counter did not move.", m.tx["overCapRefusal"], "transaction"],
+      ["An x402 payment that moved the cap", "Settled through Concordium's hosted facilitator, then booked on chain in the same request. The contract's spent counter moved by the price of a bottle.", m.tx["payment"], "transaction"],
+      ["The chain refused an over-cap spend", "101 CCD against a 100 CCD cap. Correct in every other respect. OverCap, and the spent counter did not move.", m.tx["overCapRefusal"], "transaction"],
+      ["The agent proved it owns its wallet", "A CIS-8004 setAgentWallet signature from the agent account itself, so the registry routes its payments to the account the relationship authorises.", m.tx["setAgentWallet"], "transaction"],
       ["A real consent anchor", "A verifier's predicate-only record, written with REGISTER_DATA. The consent names it, the contract stores its hash.", m.tx["consentAnchorTx"], "transaction"],
       ["A spend booked against the cap", "Sent by the one account the shop named at accept. The contract refuses it from anybody else.", m.tx["recordSpend"], "transaction"],
       ["The renewal key extended a lease", "Sent by the renewer, not the owner. It may replace the lease and may do nothing else.", m.tx["renew"], "transaction"],
@@ -326,7 +328,7 @@ export function renderLandingPage(m: LandingModel): string {
 </section>
 
 <section class="wrap numbers">
-  <div class="num"><span class="num__n">653</span><span class="num__k">tests</span></div>
+  <div class="num"><span class="num__n">660</span><span class="num__k">tests</span></div>
   <div class="num"><span class="num__n">12</span><span class="num__k">contract entrypoints</span></div>
   <div class="num"><span class="num__n">0</span><span class="num__k">admin keys</span></div>
   <div class="num"><span class="num__n">0</span><span class="num__k">forks of x402</span></div>
@@ -334,15 +336,23 @@ export function renderLandingPage(m: LandingModel): string {
 
 <section class="wrap sec">
   <div class="gap">
-    <p class="eyebrow">Not finished</p>
-    <h2 class="gap__t">What this does not do yet.</h2>
+    <p class="eyebrow">Where the line is</p>
+    <h2 class="gap__t">What testnet proves,<br>and what mainnet still has to.</h2>
     <p class="gap__b">
-      One transaction carrying an x402 settlement and a cap debit together has
-      not landed: the Agent Registry routes this agent's payments to the owner
-      account while the relationship authorises the agent account, so the shop
-      refuses. That refusal is correct and it stays. The watcher's registry
-      event subscription is written and tested but not subscribed. And the
-      consent anchor is a verifier's assertion, not a zero-knowledge session.
+      The core loop is done and on chain: an unmodified x402 client pays, the
+      tenth rule reads the relationship from the contract, the facilitator
+      settles, and the cap debits in the same request. Three things are built
+      against testnet assumptions and need a mainnet answer before anyone
+      trusts this with real money.
+    </p>
+    <p class="gap__b">
+      The watcher&rsquo;s registry event subscription is written and tested but
+      not yet subscribed to a live stream, so a revoked agent token is noticed
+      on the next request rather than the next block. Receipt keys live in
+      process memory and die with it, which is correct for a demo and wrong for
+      a merchant. And the consent anchor is a verifier&rsquo;s predicate-only
+      assertion rather than a Concordium zero-knowledge session, because
+      Verifier Service onboarding is an application, not a commit.
     </p>
     <p class="gap__b">
       These are in the README rather than buried, because a project that marks

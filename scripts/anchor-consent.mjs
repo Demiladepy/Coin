@@ -146,11 +146,11 @@ console.log(`   ${link(anchorHash)}`);
 console.log(`\n== 3. The consent document`);
 const terms = {
   version: 1, salt: randomBytes(32).toString("hex"),
-  statement: `Wine and groceries from ${DOMAIN}, up to 60 CCD a month. No address changes, no refunds.`,
+  statement: `Wine and groceries from ${DOMAIN}, up to 100 CCD a month. No address changes, no refunds.`,
   owner: OWNER, agent: AGENT,
   shop: { account: SHOP, domain: DOMAIN },
   token: { id: "CCD", decimals: 6 },
-  cap: "60000000", periodSeconds: 2592000, leaseSeconds: 604800,
+  cap: "100000000", periodSeconds: 2592000, leaseSeconds: 604800,
   cedarPolicy: WINE_SHOP_POLICY,
   agentRegistry: { tokenId: TOKEN_ID },
 };
